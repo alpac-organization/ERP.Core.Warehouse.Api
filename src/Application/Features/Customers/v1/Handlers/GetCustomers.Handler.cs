@@ -16,11 +16,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Handlers
         public override async Task<PagedResponse<CustomerDto>> Handle(GetCustomersQuery request, CancellationToken cancellationToken)
         {
             var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, cancellationToken);
-            
-            if (!access.IsSuccess)
-            {
-                return access.ErrorResponse!;
-            }
+            if (!access.IsSuccess) return access.ErrorResponse!;
 
             var customerQuery = _unitOfWork.Customers.Entities
                 .Where(customer => customer.IsActive)
