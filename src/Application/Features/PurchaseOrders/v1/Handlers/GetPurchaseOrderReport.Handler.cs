@@ -9,6 +9,7 @@ using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Interfaces;
+using ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Services;
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Queries;
 
@@ -96,6 +97,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
 
             var header = mapper.Map<PurchaseOrderTemplateDto>(purchaseOrder);
             var supplierQuotations = PurchaseOrderReportLines.AcceptedQuotations(purchaseOrder);
+            var proformaNumber = supplierQuotations
+                .Select(quotation => QuotationAttachmentReader.Read(quotation.AdditionalData).ProformaNumber)
+                .FirstOrDefault(proforma => !string.IsNullOrWhiteSpace(proforma));
             var rates = await purchaseTaxService.GetActiveRatesAsync(cancellationToken);
             var currency = PurchaseOrderReportLines.ResolveDocumentCurrency(supplierQuotations);
             var items = PurchaseOrderReportLines.BuildItems(
@@ -122,6 +126,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                 PurchaseOrderCode = purchaseOrder.Code,
                 PaymentCondition = ResolvePaymentCondition(purchaseOrder.Supplier),
                 PaymentRequestCode = purchaseOrder.PaymentRequest?.Code,
+                ProformaNumber = proformaNumber,
                 Title = title,
                 Concept = header.Concept ?? purchaseOrder.PurchaseRequest.Concept,
                 SentByUserInformation = header.SentByUserInformation,
