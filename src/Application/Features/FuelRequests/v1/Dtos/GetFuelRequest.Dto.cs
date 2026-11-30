@@ -9,6 +9,8 @@ public class GetFuelRequestDto
     public OutflowStatus OutflowStatus { get; set; }
     public Guid RequestedByUserId { get; set; }
     public string RequestedByUserName { get; set; } = null!;
+    public string? RequestedByUserEmail { get; set; }
+    public string? RequestedByUserPictureUrl { get; set; }
     public string EquipmentCode { get; set; } = null!;
     public string EquipmentBrand { get; set; } = null!;
     public string EquipmentModel { get; set; } = null!;

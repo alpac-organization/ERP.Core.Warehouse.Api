@@ -19,13 +19,17 @@ public class FuelRequestsProfile : Profile
             .ForMember(dest => dest.EquipmentCode, opt => opt.MapFrom(src => src.Equipment.Code))
             .ForMember(dest => dest.EquipmentBrand, opt => opt.MapFrom(src => src.Equipment.Brand))
             .ForMember(dest => dest.EquipmentModel, opt => opt.MapFrom(src => src.Equipment.Model))
-            .ForMember(dest => dest.RequestedByUserName, opt => opt.MapFrom(src => src.User.Fullname));
+            .ForMember(dest => dest.RequestedByUserName, opt => opt.MapFrom(src => src.User.Fullname))
+            .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src => src.User.Email))
+            .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl));
 
         CreateMap<FuelRequest, GetFuelRequestDetailDto>()
             .ForMember(dest => dest.FuelRequestId, opt => opt.MapFrom(src => src.Id))
             .ForMember(dest => dest.FuelRequestCode, opt => opt.MapFrom(src => src.Code))
             .ForMember(dest => dest.EquipmentCode, opt => opt.MapFrom(src => src.Equipment.Code))
             .ForMember(dest => dest.RequestedByUserName, opt => opt.MapFrom(src => src.User.Fullname))
+            .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src => src.User.Email))
+            .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl))
             .ForMember(dest => dest.WorkAreaInformation, opt => opt.MapFrom(src => src.WorkArea))
             .ForMember(dest => dest.CostCenterInformation, opt => opt.MapFrom(src => src.CostCenter))
             .ForMember(dest => dest.EquipmentInformation, opt => opt.MapFrom(src => src.Equipment))
