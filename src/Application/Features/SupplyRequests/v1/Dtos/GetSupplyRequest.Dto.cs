@@ -12,6 +12,8 @@ public class GetSupplyRequestDto
     public OutflowStatus OutflowStatus { get; set; }
     public Guid RequestedByUserId { get; set; }
     public string RequestedByUserName { get; set; } = null!;
+    public string? RequestedByUserEmail { get; set; }
+    public string? RequestedByUserPictureUrl { get; set; }
     public string WorkAreaName { get; set; } = null!;
     public string WarehouseCode { get; set; } = null!;
     public DateTime CreatedAt { get; set; }

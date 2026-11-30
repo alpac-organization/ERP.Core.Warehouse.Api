@@ -18,6 +18,8 @@ public class SupplyRequestsProfile : Profile
             .ForMember(dest => dest.SupplyRequestCode, opt => opt.MapFrom(src => src.Code))
             .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder != null ? src.OperationalOrder.PoCode : null))
             .ForMember(dest => dest.RequestedByUserName, opt => opt.MapFrom(src => src.User.Fullname))
+            .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src => src.User.Email))
+            .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl))
             .ForMember(dest => dest.WorkAreaName, opt => opt.MapFrom(src => src.WorkArea.WorkAreaName))
             .ForMember(dest => dest.ItemsCount, opt => opt.MapFrom(src => src.SupplyRequestItems.Count))
             .ForMember(dest => dest.WarehouseCode, opt => opt.MapFrom(src => src.Warehouse != null ? src.Warehouse.Code : null))
@@ -31,6 +33,8 @@ public class SupplyRequestsProfile : Profile
                             src.SupplyRequestItems.Select(i => i.ReasonUse).FirstOrDefault()))
             .ForMember(dest => dest.WorkAreaInformation, opt => opt.MapFrom(src => src.WorkArea))
             .ForMember(dest => dest.RequestedByUserName, opt => opt.MapFrom(src => src.User.Fullname))
+            .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src => src.User.Email))
+            .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl))
             .ForMember(dest => dest.CostCenterInformation, opt => opt.MapFrom(src => src.CostCenter))
             .ForMember(dest => dest.BranchInformation, opt => opt.MapFrom(src => src.Branch))
             .ForMember(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.Warehouse))
@@ -44,10 +48,20 @@ public class SupplyRequestsProfile : Profile
         CreateMap<SupplyRequestItem, ItemDetail>()
             .ForMember(dest => dest.SupplyRequestItemId, opt => opt.MapFrom(src => src.Id))
             .ForMember(dest => dest.ProductStockName, opt => opt.MapFrom(src => src.ProductStock.Product.ProductName))
+            .ForMember(dest => dest.ProductCode, opt => opt.MapFrom(src => src.ProductStock.Product.Code))
             .ForMember(dest => dest.UnitMeasureSymbol, opt => opt.MapFrom(src =>
                 src.ProductStock != null && src.ProductStock.UnitMeasure != null
                     ? src.ProductStock.UnitMeasure.Symbol
-                    : null));
+                    : null))
+            .ForMember(dest => dest.UnitMeasureName, opt => opt.MapFrom(src =>
+                src.ProductStock != null && src.ProductStock.UnitMeasure != null
+                    ? src.ProductStock.UnitMeasure.Name
+                    : null))
+            .ForMember(dest => dest.CostCenterName, opt => opt.MapFrom(src =>
+                src.ProductStock != null && src.ProductStock.CostCenter != null
+                    ? src.ProductStock.CostCenter.CostCenterName
+                    : null))
+            .ForMember(dest => dest.Status, opt => opt.MapFrom(src => src.ProductStock.Status));
     }
 }
 

@@ -14,6 +14,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos
 
         public string? PaymentRequestCode { get; set; }
 
+        public string? ProformaNumber { get; set; }
+
         public PurchaseOrderReportPaymentInfo PaymentInfo { get; set; } = new();
 
         public PurchaseOrderReportDocumentInfo DocumentInfo { get; set; } = new();
