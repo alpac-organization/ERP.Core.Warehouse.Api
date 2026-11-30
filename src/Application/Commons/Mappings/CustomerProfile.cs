@@ -1,8 +1,8 @@
 using AutoMapper;
 using ERP.Core.Database.Domain.Entities.Bases;
-using ERP.Core.Database.Domain.Entities.Operations;
-using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Commands;
+using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Dtos;
+using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Commands;
 
 namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 {
@@ -12,6 +12,10 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
         {
             CreateMap<Customers, CustomerDto>()
                 .ForMember(dest => dest.CustomerId, opt => opt.MapFrom(src => src.Id));
+
+            CreateMap<Customers, CustomerDetail>()
+                .ForMember(dest => dest.CustomerId, opt => opt.MapFrom(src => src.Id))
+                .ForMember(dest => dest.ConsigneeName, opt => opt.MapFrom(src => src.Consignees.Name));
 
             CreateMap<Customers, CustomerInformation>()
                 .ForMember(dest => dest.CustomerId, opt => opt.MapFrom(src => src.Id))
@@ -25,14 +29,19 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
         {
             return new Customers
             {
-                Id                   = Guid.NewGuid(),
-                IsActive             = true,
-                LegalName            = command.LegalName?.Trim(),
-                CIFCode              = code,
+                Id = Guid.NewGuid(),
+                IsActive = true,
+                LegalName = command.LegalName.Trim(),
+                CIFCode = code,
                 IdentificationNumber = command.IdentificationNumber?.Trim(),
-                CustomerType         = command.CustomerType,
-                IdentificationType   = command.IdentificationType,
-                CompanyId            = companyId
+                CustomerType = command.CustomerType,
+                IdentificationType = command.IdentificationType,
+                CompanyId = companyId,
+                ConsigneeId = command.ConsigneeId,
+                CreditDays = command.CreditDays,
+                GraceDays = command.GraceDays,
+                Phone = command.Phone?.Trim(),
+                Address = command.Address?.Trim()
             };
         }
     }
