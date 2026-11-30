@@ -1,3 +1,4 @@
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Bases;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
 
@@ -25,6 +26,10 @@ public class ItemDetail
     public Guid SupplyRequestItemId { get; set; }
     public Guid ProductStockId { get; set; }
     public string ProductStockName { get; set; } = null!;
+    public string? ProductCode { get; set; }
     public decimal Amount { get; set; }
     public string? UnitMeasureSymbol { get; set; }
+    public string? UnitMeasureName { get; set; }
+    public string? CostCenterName { get; set; }
+    public ProductStockStatus Status { get; set; }
 }
