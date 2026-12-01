@@ -6,7 +6,6 @@ using ERP.Core.Domain.Entities.Errors;
 using ERP.Core.Infrastructure.Attributes;
 
 using ERP.Core.Warehouse.Api.Controllers.ApiBase;
-using ERP.Core.Warehouse.Api.Domain.Entities.Bases;
 using ERP.Core.Warehouse.Api.Application.Features.ServicesCategories.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.ServicesCategories.v1.Queries;
 using ERP.Core.Warehouse.Api.Application.Features.ServicesCategories.v1.Commands;
@@ -21,16 +20,13 @@ public class ServicesCategoriesController(IMediator _mediator) : ApiControllerBa
 {
     #region Get
     [HttpGet("companies/{company_id}/modules/{module_code}/services-categories")]
-    [ProducesResponseType(typeof(PagedResponse<ServicesCategoryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(List<ServicesCategoryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
-    public async Task<PagedResponse<ServicesCategoryDto>> GetServicesCategoriesAsync(
+    public async Task<List<ServicesCategoryDto>> GetServicesCategoriesAsync(
         [FromRoute] Guid company_id,
         [FromRoute] string module_code,
-        [FromQuery] int page_number = 1,
-        [FromQuery] int page_size = 10,
         [FromQuery] ServicesType? service_type = null,
-        [FromQuery] bool? is_active = null,
         [FromQuery] string? search = null
     )
     {
@@ -41,8 +37,6 @@ public class ServicesCategoriesController(IMediator _mediator) : ApiControllerBa
             CompanyId = company_id,
             ModuleCode = module_code,
             UserId = Guid.Parse(userIdStr ?? ""),
-            PageNumber = page_number,
-            PageSize = page_size,
             ServiceType = service_type,
             Search = search
         });
