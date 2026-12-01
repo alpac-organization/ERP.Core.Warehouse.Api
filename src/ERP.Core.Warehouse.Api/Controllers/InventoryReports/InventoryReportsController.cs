@@ -335,7 +335,6 @@ public class InventoryReportsController(IMediator mediator) : ApiControllerBase
     }
 
     [HttpGet("companies/{company_id}/modules/{module_code}/reports/kardex")]
-    [Produces("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
@@ -346,7 +345,8 @@ public class InventoryReportsController(IMediator mediator) : ApiControllerBase
         [FromQuery] DateTime? to = null,
         [FromQuery] Guid? branch_id = null,
         [FromQuery] Guid? cost_center_id = null,
-        [FromQuery] List<Guid>? product_stock_ids = null)
+        [FromQuery] List<Guid>? product_stock_ids = null,
+        [FromQuery] string? format = null)
     {
         var userIdStr = HttpContext.Items["UserId"] as string;
 
@@ -359,7 +359,8 @@ public class InventoryReportsController(IMediator mediator) : ApiControllerBase
             To = to,
             BranchId = branch_id,
             CostCenterId = cost_center_id,
-            ProductStockIds = product_stock_ids
+            ProductStockIds = product_stock_ids,
+            Format = format
         });
 
         return File(reportFile.Content, reportFile.ContentType, reportFile.FileName);

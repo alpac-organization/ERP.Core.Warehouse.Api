@@ -18,8 +18,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos
         public List<InventoryEntryPurchaseRequestItemDto> PurchaseRequestItems { get; set; } = [];
 
         public Guid? PurchaseOrderId { get; set; }
+        public string? PurchaseOrderCode { get; set; }
         public Guid? SupplierId { get; set; }
         public string? SupplierName { get; set; }
+        public string? SupplierIdentification { get; set; }
+        public string? RegisteredByUserName { get; set; }
+        public DateTime? RegisteredAt { get; set; }
+        public string? ApprovedByUserName { get; set; }
         public decimal? ExchangeRateApplied { get; set; }
         public DateOnly? ExchangeRateDate { get; set; }
         public List<InventoryEntryItemDetailDto> Items { get; set; } = [];

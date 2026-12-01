@@ -1,6 +1,8 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 
+using QuestPDF.Infrastructure;
+
 using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Application.Commons.Interfaces;
 
@@ -9,6 +11,7 @@ using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Excel;
+using ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Pdf;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Commons;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Queries;
@@ -23,7 +26,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
 public class GetKardexReportHandler(
     IUnitOfWork unitOfWork,
     IErrorManager errorManager,
-    IMapper mapper)
+    IMapper mapper,
+    IQuestPdfGeneratorServices pdfGenerator)
     : InventoryReportHandlerBase<GetKardexReportQuery, ReportPdfFileDto>(unitOfWork, errorManager)
 {
     private sealed record InitialBalance(decimal Units, decimal Kardex);
@@ -59,12 +63,12 @@ public class GetKardexReportHandler(
 
         var stocks = await LoadStocksAsync(branchId, productStockIds, ct);
         if (stocks.Count == 0)
-            return BuildExcel(request, [], scope);
+            return await BuildReportAsync(request, [], scope, ct);
 
         var productSources = await BuildProductSourcesAsync(request, scope, stocks, ct);
         var products = mapper.Map<List<KardexProductReportDto>>(productSources);
 
-        return BuildExcel(request, products, scope);
+        return await BuildReportAsync(request, products, scope, ct);
     }
 
     private ReportPdfFileDto? ValidateRequest(
@@ -421,7 +425,7 @@ public class GetKardexReportHandler(
     {
         var raw = referenceType switch
         {
-            ReferenceType.FT => movement.InventoryEntry?.PurchaseOrder?.PurchaseRequest?.Code,
+            ReferenceType.FT => movement.InventoryEntry?.InvoiceNumber,
             ReferenceType.RQ => movement.InventoryOutput?.SupplyRequest?.Code,
             ReferenceType.BL => movement.InventoryOutput?.FuelRequest?.Code,
             _ => null
@@ -434,10 +438,11 @@ public class GetKardexReportHandler(
 
     private static decimal RoundUnits(decimal value) => Math.Round(value, 3, MidpointRounding.AwayFromZero);
 
-    private static ReportPdfFileDto BuildExcel(
+    private async Task<ReportPdfFileDto> BuildReportAsync(
         GetKardexReportQuery request,
         List<KardexProductReportDto> products,
-        ReportScope scope)
+        ReportScope scope,
+        CancellationToken ct)
     {
         var report = new KardexReportDto
         {
@@ -449,9 +454,27 @@ public class GetKardexReportHandler(
             Products = products
         };
 
-        var bytes = KardexExcelComposer.Compose(report);
-        var fileName = $"Kardex-{report.From:yyyyMMdd}-{report.To:yyyyMMdd}.xlsx";
+        var isPdf = string.Equals(request.Format, "pdf", StringComparison.OrdinalIgnoreCase);
+        var fileNameBase = $"Kardex-{report.From:yyyyMMdd}-{report.To:yyyyMMdd}";
 
-        return new ReportPdfFileDto(bytes, fileName, KardexExcelComposer.ExcelContentType);
+        var branding = await CompanyBrandingResolver.ResolveAsync(scope.Company, ct);
+
+        if (isPdf)
+        {
+            var logoImage = branding.Logo is { Length: > 0 }
+                ? Image.FromBinaryData(branding.Logo)
+                : null;
+
+            var compose = KardexPdfComposer.Compose(
+                report,
+                report.GeneratedBy ?? string.Empty,
+                report.GeneratedAt,
+                logoImage);
+            var pdfBytes = await pdfGenerator.GenerateAsync(compose, ct);
+            return new ReportPdfFileDto(pdfBytes, $"{fileNameBase}.pdf");
+        }
+
+        var bytes = KardexExcelComposer.Compose(report, branding.Logo);
+        return new ReportPdfFileDto(bytes, $"{fileNameBase}.xlsx", KardexExcelComposer.ExcelContentType);
     }
 }
