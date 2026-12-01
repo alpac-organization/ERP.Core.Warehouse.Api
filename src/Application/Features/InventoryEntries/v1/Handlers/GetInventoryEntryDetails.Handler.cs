@@ -143,12 +143,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             {
                 var entryKardex = await _unitOfWork.Kardex.Entities
                     .AsNoTracking()
-                    .Include(k => k.MovementByUser)
                     .Where(k => k.InventoryEntryId == inventoryEntry.Id && k.DeletedAt == null)
                     .OrderBy(k => k.CreatedAt)
                     .Select(k => new
                     {
-                        RegisteredByUserName = k.MovementByUser != null ? k.MovementByUser.Fullname : null,
+                        RegisteredByUserName = k.User != null ? k.User.Fullname : null,
                         k.TransactionDate,
                         k.TransactionTime,
                         k.CreatedAt
