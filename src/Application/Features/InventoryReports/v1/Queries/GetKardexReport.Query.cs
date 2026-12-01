@@ -9,4 +9,5 @@ public class GetKardexReportQuery : InventoryReportQueryBase, IRequest<ReportPdf
 {
     public Guid? CostCenterId { get; set; }
     public List<Guid>? ProductStockIds { get; set; }
+    public string? Format { get; set; }
 }

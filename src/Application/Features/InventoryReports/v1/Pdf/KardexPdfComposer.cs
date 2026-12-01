@@ -218,7 +218,7 @@ public static class KardexPdfComposer
                     table.Cell().Element(DataCellStyle).Text(row.MovementType);
                     table.Cell().Element(DataCellStyle).Text(FormatDate(row.Date));
                     table.Cell().Element(DataCellStyle).Text(FormatText(row.RecordNumber));
-                    table.Cell().Element(DataCellStyle).AlignCenter().Text(FormatReference(row.Document));
+                    table.Cell().Element(DataCellStyle).AlignCenter().Text(FormatDocumentTag(row.Document, row.DocumentCode));
                     table.Cell().Element(DataCellStyle)
                         .Text(FormatNumber(row.EntryUnits)).AlignRight();
                     table.Cell().Element(DataCellStyle)
@@ -292,6 +292,22 @@ public static class KardexPdfComposer
 
     private static string FormatReference(ReferenceType reference) =>
         reference == ReferenceType.None ? "—" : reference.ToString();
+
+    private static string FormatDocumentTag(ReferenceType reference, string? documentCode)
+    {
+        var prefix = reference switch
+        {
+            ReferenceType.FT => "FT#",
+            ReferenceType.BL => "BL#",
+            ReferenceType.RQ => "RQ#",
+            ReferenceType.None => "—",
+            _ => reference.ToString()
+        };
+
+        return string.IsNullOrWhiteSpace(documentCode)
+            ? prefix
+            : $"{prefix} {documentCode.Trim()}";
+    }
 
     private static string FormatDate(DateTime value) =>
         value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
