@@ -9,5 +9,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Queries
     {
         public int PageSize { get; set; }
         public int PageNumber { get; set; }
+        public string? LegalName { get; set; }
+        public string? IdentificationNumber { get; set; }
+        public string? CustomerType { get; set; }
     }
 }

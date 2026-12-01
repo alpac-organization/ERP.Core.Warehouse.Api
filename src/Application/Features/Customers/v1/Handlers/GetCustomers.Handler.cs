@@ -21,16 +21,24 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Handlers
             var customerQuery = _unitOfWork.Customers.Entities
                 .Where(customer => customer.IsActive)
                 .Where(customer => customer.CompanyId == request.CompanyId)
-                .Where(customer => customer.DeletedAt == null)
-                .AsNoTracking();
+                .Where(customer => customer.DeletedAt == null);
 
-            var customers = await customerQuery
+            if (!string.IsNullOrWhiteSpace(request.LegalName))
+                customerQuery = customerQuery.Where(c => c.LegalName != null && c.LegalName.ToLower().Contains(request.LegalName.Trim().ToLower()));
+            if (!string.IsNullOrWhiteSpace(request.IdentificationNumber))
+                customerQuery = customerQuery.Where(c => c.IdentificationNumber != null && c.IdentificationNumber.ToLower().Contains(request.IdentificationNumber.Trim().ToLower()));
+            if (!string.IsNullOrWhiteSpace(request.CustomerType))
+                customerQuery = customerQuery.Where(c => c.CustomerType.ToString() == request.CustomerType.Trim());
+
+            var customersQueryOrdered = customerQuery.AsNoTracking();
+
+            var customers = await customersQueryOrdered
                 .OrderByDescending(m => m.CreatedAt)
                 .Skip((request.PageNumber - 1) * request.PageSize)
                 .Take(request.PageSize)
                 .ToListAsync(cancellationToken);
 
-            var totalRecords = await customerQuery.CountAsync(cancellationToken);
+            var totalRecords = await customersQueryOrdered.CountAsync(cancellationToken);
 
             var customersMapped = _mapper.Map<List<CustomerDto>>(customers);
 
