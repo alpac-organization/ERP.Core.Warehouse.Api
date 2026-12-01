@@ -116,22 +116,19 @@ public static class KardexPdfComposer
                                 .FontColor(SubtitleColor);
                         });
 
-                    if (report.Products.Count == 0)
-                    {
-                        column.Item()
-                            .Text("No hay datos para el periodo seleccionado.")
-                            .FontColor(SubtitleColor);
-                    }
-                    else
-                    {
-                        foreach (var product in report.Products)
-                        {
-                            column.Item().PaddingTop(8).Element(containerItem =>
-                                ComposeProductHeader(containerItem, product));
+                    // Si no hay datos/movimientos se imprime el Kardex con todos los valores en 0,
+                    // igual que el formato Excel, en lugar de un mensaje sin datos.
+                    var productsToRender = report.Products.Count == 0
+                        ? new List<KardexProductReportDto> { new() }
+                        : report.Products;
 
-                            column.Item().PaddingTop(4).Element(containerItem =>
-                                ComposeMovementsTable(containerItem, product));
-                        }
+                    foreach (var product in productsToRender)
+                    {
+                        column.Item().PaddingTop(8).Element(containerItem =>
+                            ComposeProductHeader(containerItem, product));
+
+                        column.Item().PaddingTop(4).Element(containerItem =>
+                            ComposeMovementsTable(containerItem, product));
                     }
 
                     column.Item()
