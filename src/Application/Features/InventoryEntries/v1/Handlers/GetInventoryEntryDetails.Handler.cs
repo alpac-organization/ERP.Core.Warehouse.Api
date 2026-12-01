@@ -41,6 +41,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(purchaseOrder => purchaseOrder.Supplier)
                 .Include(entry => entry.PurchaseOrder)
+                    .ThenInclude(purchaseOrder => purchaseOrder.ReviewedByUser)
+                .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(purchaseOrder => purchaseOrder.PurchaseOrderItems)
                         .ThenInclude(orderItem => orderItem.Product)
                             .ThenInclude(product => product.CostCenter)
@@ -131,8 +133,33 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 ?? purchaseOrder?.Supplier?.CommercialName;
 
             detail.PurchaseOrderId = purchaseOrder?.Id ?? inventoryEntry.PurchaseOrderId;
+            detail.PurchaseOrderCode = purchaseOrder?.Code;
             detail.SupplierId = purchaseOrder?.SupplierId;
             detail.SupplierName = supplierName;
+            detail.SupplierIdentification = purchaseOrder?.Supplier?.IdentificationNumber;
+            detail.ApprovedByUserName = purchaseOrder?.ReviewedByUser?.Fullname;
+
+            if (inventoryEntry.EntryStatus == EntryStatus.ApprovedEntry)
+            {
+                var entryKardex = await _unitOfWork.Kardex.Entities
+                    .AsNoTracking()
+                    .Where(k => k.InventoryEntryId == inventoryEntry.Id && k.DeletedAt == null)
+                    .OrderBy(k => k.CreatedAt)
+                    .Select(k => new
+                    {
+                        RegisteredByUserName = k.User != null ? k.User.Fullname : null,
+                        k.TransactionDate,
+                        k.TransactionTime,
+                        k.CreatedAt
+                    })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (entryKardex is not null)
+                {
+                    detail.RegisteredByUserName = entryKardex.RegisteredByUserName;
+                    detail.RegisteredAt = entryKardex.TransactionDate.ToDateTime(entryKardex.TransactionTime);
+                }
+            }
 
             var orderItemsById = (purchaseOrder?.PurchaseOrderItems ?? [])
                 .Where(item => item.DeletedAt == null)
