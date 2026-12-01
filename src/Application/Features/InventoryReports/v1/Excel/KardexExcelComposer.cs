@@ -21,6 +21,16 @@ public static class KardexExcelComposer
         "http://schemas.openxmlformats.org/package/2006/relationships";
     private static readonly XNamespace ContentTypesNs =
         "http://schemas.openxmlformats.org/package/2006/content-types";
+    private static readonly XNamespace XdrNs =
+        "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+    private static readonly XNamespace DrawingNs =
+        "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+    // Tamaño del logo en EMU (96 px de ancho x 48 px de alto; 1 px = 9525 EMU).
+    private const long LogoWidthEmu = 914400;
+    private const long LogoHeightEmu = 457200;
+
+    private sealed record LogoAsset(string Extension, string ContentType);
 
     // Fixed style indices matching Kardex (1).xlsx styles.xml
     private const int StyleDefault = 0;
@@ -62,9 +72,10 @@ public static class KardexExcelComposer
         KardexProductReportDto? Product,
         int UnitStyleIndex);
 
-    public static byte[] Compose(KardexReportDto report, string defaultWarehouseName = "Bodega de suministro")
+    public static byte[] Compose(KardexReportDto report, byte[]? logoImage = null, string defaultWarehouseName = "Bodega de suministro")
     {
         var products = report.Products;
+        var logo = DetectLogo(logoImage);
         var unitSymbols = new List<string>();
         var unitStyleBySymbol = new Dictionary<string, int>(StringComparer.Ordinal);
 
@@ -110,31 +121,62 @@ public static class KardexExcelComposer
         using var ms = new MemoryStream();
         using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
         {
-            WriteXmlEntry(archive, "[Content_Types].xml", BuildContentTypesXml(sheets.Count));
+            WriteXmlEntry(archive, "[Content_Types].xml", BuildContentTypesXml(sheets.Count, logo));
             WriteXmlEntry(archive, "_rels/.rels", BuildRootRelsXml());
             WriteXmlEntry(archive, "xl/workbook.xml", BuildWorkbookXml(sheets));
             WriteXmlEntry(archive, "xl/_rels/workbook.xml.rels", BuildWorkbookRelsXml(sheets.Count));
             WriteXmlEntry(archive, "xl/theme/theme1.xml", XDocument.Parse(OfficeThemeXml));
             WriteXmlEntry(archive, "xl/styles.xml", BuildStylesXml(unitSymbols));
 
+            if (logo is not null)
+            {
+                WriteBinaryEntry(archive, $"xl/media/logo.{logo.Extension}", logoImage!);
+            }
+
             for (var i = 0; i < sheets.Count; i++)
             {
                 var spec = sheets[i];
+                var sheetNumber = i + 1;
                 var sheetXml = BuildWorksheetXml(
                     companyName,
                     periodText,
                     defaultWarehouseName,
                     spec.Product,
-                    spec.UnitStyleIndex);
-                WriteXmlEntry(archive, $"xl/worksheets/sheet{i + 1}.xml", sheetXml);
+                    spec.UnitStyleIndex,
+                    logo is not null);
+                WriteXmlEntry(archive, $"xl/worksheets/sheet{sheetNumber}.xml", sheetXml);
+
+                if (logo is not null)
+                {
+                    WriteXmlEntry(archive, $"xl/worksheets/_rels/sheet{sheetNumber}.xml.rels", BuildWorksheetRelsXml(sheetNumber));
+                    WriteXmlEntry(archive, $"xl/drawings/drawing{sheetNumber}.xml", BuildDrawingXml());
+                    WriteXmlEntry(archive, $"xl/drawings/_rels/drawing{sheetNumber}.xml.rels", BuildDrawingRelsXml(logo.Extension));
+                }
             }
         }
 
         return ms.ToArray();
     }
 
-    private static XDocument BuildContentTypesXml(int sheetCount)
+    private static XDocument BuildContentTypesXml(int sheetCount, LogoAsset? logo)
     {
+        var defaults = new List<XElement>
+        {
+            new(ContentTypesNs + "Default",
+                new XAttribute("Extension", "rels"),
+                new XAttribute("ContentType", "application/vnd.openxmlformats-package.relationships+xml")),
+            new(ContentTypesNs + "Default",
+                new XAttribute("Extension", "xml"),
+                new XAttribute("ContentType", "application/xml"))
+        };
+
+        if (logo is not null)
+        {
+            defaults.Add(new XElement(ContentTypesNs + "Default",
+                new XAttribute("Extension", logo.Extension),
+                new XAttribute("ContentType", logo.ContentType)));
+        }
+
         var overrides = new List<XElement>
         {
             new(ContentTypesNs + "Override",
@@ -153,18 +195,19 @@ public static class KardexExcelComposer
             overrides.Add(new XElement(ContentTypesNs + "Override",
                 new XAttribute("PartName", $"/xl/worksheets/sheet{i}.xml"),
                 new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml")));
+
+            if (logo is not null)
+            {
+                overrides.Add(new XElement(ContentTypesNs + "Override",
+                    new XAttribute("PartName", $"/xl/drawings/drawing{i}.xml"),
+                    new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.drawing+xml")));
+            }
         }
 
         return new XDocument(
             new XDeclaration("1.0", "UTF-8", "yes"),
             new XElement(ContentTypesNs + "Types",
-                new XElement(ContentTypesNs + "Default",
-                    new XAttribute("Extension", "rels"),
-                    new XAttribute("ContentType", "application/vnd.openxmlformats-package.relationships+xml")),
-                new XElement(ContentTypesNs + "Default",
-                    new XAttribute("Extension", "xml"),
-                    new XAttribute("ContentType", "application/xml")),
-                overrides));
+                [.. defaults, .. overrides]));
     }
 
     private static XDocument BuildRootRelsXml() =>
@@ -273,7 +316,8 @@ public static class KardexExcelComposer
         string periodText,
         string defaultWarehouseName,
         KardexProductReportDto? product,
-        int unitStyleIndex)
+        int unitStyleIndex,
+        bool includeLogo)
     {
         var warehouseName = !string.IsNullOrWhiteSpace(product?.WarehouseName)
             ? product!.WarehouseName!.Trim()
@@ -579,7 +623,10 @@ public static class KardexExcelComposer
                     new XAttribute("footer", "0.3")),
                 new XElement(MainNs + "pageSetup",
                     new XAttribute("scale", "86"),
-                    new XAttribute("orientation", "portrait"))));
+                    new XAttribute("orientation", "portrait")),
+                includeLogo
+                    ? new XElement(MainNs + "drawing", new XAttribute(RelNs + "id", "rId1"))
+                    : null));
     }
 
     private static XElement BuildMergedBannerRow(
@@ -760,6 +807,91 @@ public static class KardexExcelComposer
         using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         document.Save(writer, SaveOptions.DisableFormatting);
     }
+
+    private static void WriteBinaryEntry(ZipArchive archive, string entryPath, byte[] content)
+    {
+        var entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
+        using var stream = entry.Open();
+        stream.Write(content, 0, content.Length);
+    }
+
+    private static LogoAsset? DetectLogo(byte[]? logo)
+    {
+        if (logo is null || logo.Length < 4)
+            return null;
+
+        if (logo[0] == 0x89 && logo[1] == 0x50 && logo[2] == 0x4E && logo[3] == 0x47)
+            return new LogoAsset("png", "image/png");
+
+        if (logo[0] == 0xFF && logo[1] == 0xD8 && logo[2] == 0xFF)
+            return new LogoAsset("jpeg", "image/jpeg");
+
+        if (logo[0] == 0x47 && logo[1] == 0x49 && logo[2] == 0x46 && logo[3] == 0x38)
+            return new LogoAsset("gif", "image/gif");
+
+        if (logo[0] == 0x42 && logo[1] == 0x4D)
+            return new LogoAsset("bmp", "image/bmp");
+
+        return null;
+    }
+
+    private static XDocument BuildWorksheetRelsXml(int drawingNumber) =>
+        new(
+            new XDeclaration("1.0", "UTF-8", "yes"),
+            new XElement(PkgRelNs + "Relationships",
+                new XElement(PkgRelNs + "Relationship",
+                    new XAttribute("Id", "rId1"),
+                    new XAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"),
+                    new XAttribute("Target", $"../drawings/drawing{drawingNumber}.xml"))));
+
+    private static XDocument BuildDrawingRelsXml(string extension) =>
+        new(
+            new XDeclaration("1.0", "UTF-8", "yes"),
+            new XElement(PkgRelNs + "Relationships",
+                new XElement(PkgRelNs + "Relationship",
+                    new XAttribute("Id", "rId1"),
+                    new XAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"),
+                    new XAttribute("Target", $"../media/logo.{extension}"))));
+
+    private static XDocument BuildDrawingXml() =>
+        new(
+            new XDeclaration("1.0", "UTF-8", "yes"),
+            new XElement(XdrNs + "wsDr",
+                new XAttribute(XNamespace.Xmlns + "xdr", XdrNs),
+                new XAttribute(XNamespace.Xmlns + "a", DrawingNs),
+                new XAttribute(XNamespace.Xmlns + "r", RelNs),
+                new XElement(XdrNs + "oneCellAnchor",
+                    new XElement(XdrNs + "from",
+                        new XElement(XdrNs + "col", 0),
+                        new XElement(XdrNs + "colOff", 0),
+                        new XElement(XdrNs + "row", 0),
+                        new XElement(XdrNs + "rowOff", 0)),
+                    new XElement(XdrNs + "ext",
+                        new XAttribute("cx", LogoWidthEmu),
+                        new XAttribute("cy", LogoHeightEmu)),
+                    new XElement(XdrNs + "pic",
+                        new XElement(XdrNs + "nvPicPr",
+                            new XElement(XdrNs + "cNvPr",
+                                new XAttribute("id", 2),
+                                new XAttribute("name", "Logo")),
+                            new XElement(XdrNs + "cNvPicPr")),
+                        new XElement(XdrNs + "blipFill",
+                            new XElement(DrawingNs + "blip",
+                                new XAttribute(RelNs + "embed", "rId1")),
+                            new XElement(DrawingNs + "stretch",
+                                new XElement(DrawingNs + "fillRect"))),
+                        new XElement(XdrNs + "spPr",
+                            new XElement(DrawingNs + "xfrm",
+                                new XElement(DrawingNs + "off",
+                                    new XAttribute("x", 0),
+                                    new XAttribute("y", 0)),
+                                new XElement(DrawingNs + "ext",
+                                    new XAttribute("cx", LogoWidthEmu),
+                                    new XAttribute("cy", LogoHeightEmu))),
+                            new XElement(DrawingNs + "prstGeom",
+                                new XAttribute("prst", "rect"),
+                                new XElement(DrawingNs + "avLst"))),
+                        new XElement(XdrNs + "clientData")))));
 
     private const string BaseStylesXml = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
