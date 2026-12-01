@@ -215,7 +215,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 }
 
                 if (itemPayload.Quantity.HasValue) existing.Quantity = itemPayload.Quantity.Value;
-                if (itemPayload.QuantityUnit.HasValue) existing.QuantityUnit = itemPayload.QuantityUnit.Value;
+                existing.QuantityUnit = null;
                 if (itemPayload.ProductId.HasValue) existing.ProductId = itemPayload.ProductId.Value;
 
                 if (productUnitMeasures.TryGetValue(existing.ProductId, out var resolvedUnitMeasureId)
