@@ -1,6 +1,8 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 
+using QuestPDF.Infrastructure;
+
 using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Application.Commons.Interfaces;
 
@@ -455,18 +457,24 @@ public class GetKardexReportHandler(
         var isPdf = string.Equals(request.Format, "pdf", StringComparison.OrdinalIgnoreCase);
         var fileNameBase = $"Kardex-{report.From:yyyyMMdd}-{report.To:yyyyMMdd}";
 
+        var branding = await CompanyBrandingResolver.ResolveAsync(scope.Company, ct);
+
         if (isPdf)
         {
+            var logoImage = branding.Logo is { Length: > 0 }
+                ? Image.FromBinaryData(branding.Logo)
+                : null;
+
             var compose = KardexPdfComposer.Compose(
                 report,
                 report.GeneratedBy ?? string.Empty,
                 report.GeneratedAt,
-                null);
+                logoImage);
             var pdfBytes = await pdfGenerator.GenerateAsync(compose, ct);
             return new ReportPdfFileDto(pdfBytes, $"{fileNameBase}.pdf");
         }
 
-        var bytes = KardexExcelComposer.Compose(report);
+        var bytes = KardexExcelComposer.Compose(report, branding.Logo);
         return new ReportPdfFileDto(bytes, $"{fileNameBase}.xlsx", KardexExcelComposer.ExcelContentType);
     }
 }
