@@ -113,7 +113,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 PurchaseRequestId = purchaseRequestId,
 
                 Quantity          = command.Quantity,
-                QuantityUnit      = command.QuantityUnit,
+                QuantityUnit      = null,
                 Justification     = command.Justification,
                 Description       = command.Description,
                 AdditionalData    = command.AdditionalData,
@@ -133,7 +133,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 Id                = Guid.NewGuid(),
                 PurchaseRequestId = purchaseRequestId,
                 Quantity          = command.Quantity!.Value,
-                QuantityUnit      = command.QuantityUnit,
+                QuantityUnit      = null,
                 ProductId         = command.ProductId!.Value,
                 UnitMeasureId     = unitMeasureId,
                 Justification     = command.Justification,
