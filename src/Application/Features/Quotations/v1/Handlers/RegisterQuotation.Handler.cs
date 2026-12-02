@@ -205,7 +205,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Quotations.v1.Handlers
                 var ivaAmount = purchaseTaxService.CalculateIva(
                     subtotal,
                     item.Product.IsTaxExempt,
-                    rates);
+                    rates,
+                    supplier.ConstitutionType);
                 var retention = CalculateRetention(supplier, supplierProduct.Currency, subtotal, rates);
 
                 var (additionalData, attachmentError) = await quotationAttachmentService.BuildAdditionalDataAsync(
