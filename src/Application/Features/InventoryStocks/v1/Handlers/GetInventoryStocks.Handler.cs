@@ -91,9 +91,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Handler
 
             if (request.IsFuel.HasValue)
             {
-                productStocksQuery = productStocksQuery
-                    .Where(inventory => inventory.Product.Category != null
-                                        && inventory.Product.Category.IsFuel == request.IsFuel.Value);
+                productStocksQuery = request.IsFuel.Value
+                    ? productStocksQuery.Where(inventory =>
+                        inventory.Product.Category != null && inventory.Product.Category.IsFuel)
+                    : productStocksQuery.Where(inventory =>
+                        inventory.Product.Category == null || !inventory.Product.Category.IsFuel);
             }
             if (request.IsMaterial.HasValue)
             {
