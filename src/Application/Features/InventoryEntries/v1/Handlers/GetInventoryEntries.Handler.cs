@@ -112,7 +112,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             var totalRecords = await inventoryEntriesQuery.CountAsync(cancellationToken);
 
             var inventoryEntries = await inventoryEntriesQuery
-                .OrderBy(m => m.CreatedAt)
+                .OrderBy(m => m.EntryStatus == EntryStatus.PendingReview ? 0 : 1)
+                .ThenByDescending(m => m.CreatedAt)
                 .Skip((request.PageNumber - 1) * request.PageSize)
                 .Take(request.PageSize)
                 .ToListAsync(cancellationToken);

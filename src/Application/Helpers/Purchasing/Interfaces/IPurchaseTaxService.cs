@@ -10,7 +10,11 @@ namespace ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Interfaces
 
         decimal ResolveUnitPrice(SupplierProduct supplierProduct, int quantity, DateOnly quoteDate);
 
-        decimal CalculateIva(decimal subtotal, bool isTaxExempt, PurchaseTaxRates rates);
+        decimal CalculateIva(
+            decimal subtotal,
+            bool productIsTaxExempt,
+            PurchaseTaxRates rates,
+            ConstitutionType? supplierConstitutionType = null);
 
         decimal ResolveExchangeRate(PurchaseTaxRates rates);
 
