@@ -78,6 +78,9 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                     .ThenInclude(stock => stock.Product)
                         .ThenInclude(product => product.UnitMeasure)
             .Include(o => o.FuelRequest)
+                .ThenInclude(f => f.ProductStock)
+                    .ThenInclude(stock => stock.UnitMeasure)
+            .Include(o => o.FuelRequest)
                 .ThenInclude(f => f.UnitMeasure)
             .Include(o => o.FuelRequest)
                 .ThenInclude(f => f.Customer)
@@ -90,19 +93,46 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
 
         var detail = mapper.Map<GetInventoryOutputDetailDto>(output);
 
-        if (output.FuelRequest != null && output.FuelRequest.ProductStock != null)
+        var stockEntities = new List<ERP.Core.Database.Domain.Entities.Inventory.ProductStock>();
+        if (output.FuelRequest?.ProductStock != null)
         {
-            detail.InventoryStockInformations =
-            [
-                mapper.Map<InventoryStockInformation>(output.FuelRequest.ProductStock)
-            ];
+            stockEntities.Add(output.FuelRequest.ProductStock);
         }
         else if (output.SupplyRequest?.SupplyRequestItems.Any(item => item.ProductStock != null) == true)
         {
-            detail.InventoryStockInformations = [.. output.SupplyRequest.SupplyRequestItems
+            stockEntities.AddRange(output.SupplyRequest.SupplyRequestItems
                 .Where(item => item.ProductStock != null)
                 .GroupBy(item => item.ProductStockId)
-                .Select(group => mapper.Map<InventoryStockInformation>(group.First().ProductStock!))];
+                .Select(group => group.First().ProductStock!));
+        }
+
+        if (stockEntities.Count > 0)
+        {
+            var stockIds = stockEntities.Select(s => s.Id).Distinct().ToList();
+            var reservedByStock = await StockReservationHelper.GetReservedQuantitiesByStockAsync(
+                _unitOfWork,
+                stockIds,
+                ct);
+
+            detail.InventoryStockInformations = [.. stockEntities.Select(stock =>
+            {
+                var reserved = reservedByStock.GetValueOrDefault(stock.Id, 0m);
+                var unitMeasure = stock.UnitMeasure ?? stock.Product?.UnitMeasure;
+
+                return new InventoryOutputStockInformationDto
+                {
+                    InventoryStockId = stock.Id,
+                    ProductId = stock.ProductId,
+                    AvailableQuantity = stock.AvailableQuantity,
+                    WeightedAverageCost = stock.WeightedAverageCost,
+                    Status = stock.Status,
+                    UnitMeasureId = stock.UnitMeasureId,
+                    ReservedQuantity = reserved,
+                    RealAvailableQuantity = stock.AvailableQuantity + reserved,
+                    UnitMeasureName = unitMeasure?.Name,
+                    UnitMeasureSymbol = unitMeasure?.Symbol
+                };
+            })];
         }
 
         var kardexMovements = await _unitOfWork.Kardex.Entities
