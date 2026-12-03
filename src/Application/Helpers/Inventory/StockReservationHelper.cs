@@ -68,4 +68,72 @@ public static class StockReservationHelper
             await unitOfWork.ProductStocks.UpdateAsync(stock);
         }
     }
+
+    /// <summary>
+    /// Calcula el total de unidades actualmente reservadas por ProductStockId
+    /// en solicitudes de insumos y combustible activas que aún no han sido despachadas ni canceladas/rechazadas.
+    /// </summary>
+    public static async Task<Dictionary<Guid, decimal>> GetReservedQuantitiesByStockAsync(
+        IUnitOfWork unitOfWork,
+        IReadOnlyCollection<Guid> productStockIds,
+        CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (productStockIds.Count == 0)
+        {
+            return result;
+        }
+
+        var supplyReserved = await unitOfWork.SupplyRequestItems.Entities
+            .AsNoTracking()
+            .Where(item =>
+                item.DeletedAt == null &&
+                item.IsActive &&
+                productStockIds.Contains(item.ProductStockId) &&
+                item.SupplyRequest.DeletedAt == null &&
+                item.SupplyRequest.OutflowStatus != OutflowStatus.Annuled &&
+                item.SupplyRequest.OutflowStatus != OutflowStatus.DispatchCancelled &&
+                (item.SupplyRequest.InventoryOutput == null ||
+                 (item.SupplyRequest.InventoryOutput.DeletedAt == null &&
+                  item.SupplyRequest.InventoryOutput.Status != InventoryOutputsStatus.Dispatched &&
+                  item.SupplyRequest.InventoryOutput.Status != InventoryOutputsStatus.Rejected)))
+            .GroupBy(item => item.ProductStockId)
+            .Select(group => new
+            {
+                ProductStockId = group.Key,
+                Quantity = group.Sum(item => item.Amount)
+            })
+            .ToListAsync(ct);
+
+        foreach (var entry in supplyReserved)
+        {
+            result[entry.ProductStockId] = entry.Quantity;
+        }
+
+        var fuelReserved = await unitOfWork.FuelRequests.Entities
+            .AsNoTracking()
+            .Where(fr =>
+                fr.DeletedAt == null &&
+                productStockIds.Contains(fr.ProductStockId) &&
+                fr.OutflowStatus != OutflowStatus.Annuled &&
+                fr.OutflowStatus != OutflowStatus.DispatchCancelled &&
+                (fr.InventoryOutput == null ||
+                 (fr.InventoryOutput.DeletedAt == null &&
+                  fr.InventoryOutput.Status != InventoryOutputsStatus.Dispatched &&
+                  fr.InventoryOutput.Status != InventoryOutputsStatus.Rejected)))
+            .GroupBy(fr => fr.ProductStockId)
+            .Select(group => new
+            {
+                ProductStockId = group.Key,
+                Quantity = group.Sum(fr => fr.RequestedQuantity)
+            })
+            .ToListAsync(ct);
+
+        foreach (var entry in fuelReserved)
+        {
+            result[entry.ProductStockId] = result.GetValueOrDefault(entry.ProductStockId) + entry.Quantity;
+        }
+
+        return result;
+    }
 }
