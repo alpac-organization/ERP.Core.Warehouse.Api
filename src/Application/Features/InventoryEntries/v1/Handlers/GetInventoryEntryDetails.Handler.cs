@@ -184,6 +184,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             if (additionalData is not null)
             {
                 detail.PurchaseOrderId = additionalData.PurchaseOrderId ?? detail.PurchaseOrderId;
+                detail.ProcessedByUserName = additionalData.ProcessedByUserName;
                 detail.SupplierId = additionalData.SupplierId ?? detail.SupplierId;
                 detail.SupplierName = additionalData.SupplierName ?? detail.SupplierName;
                 detail.ExchangeRateApplied = additionalData.ExchangeRateApplied;
@@ -196,6 +197,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     })
                     .ToList();
             }
+
+            detail.ProcessedByUserName ??= purchaseOrder?.ReviewedByUser?.Fullname;
 
             if (additionalData?.Items is { Count: > 0 })
             {
