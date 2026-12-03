@@ -18,9 +18,9 @@ public class ReviewInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager 
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, ct);
         if (!access.IsSuccess) return access.ErrorResponse;
 
-        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Supervisor))
+        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager))
             return _errorManager.ThrowUnauthorized<Unit>(
-                "No tiene permisos para aprobar o rechazar devoluciones.",
+                "Solo gerentes o administradores pueden aprobar o rechazar devoluciones.",
                 "ERP:INVALID_ACCESS");
 
         var entity = await _unitOfWork.InventoryReturns.Entities

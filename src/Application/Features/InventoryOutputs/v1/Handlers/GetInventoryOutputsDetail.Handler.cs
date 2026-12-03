@@ -106,6 +106,51 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                 .Select(group => group.First().ProductStock!));
         }
 
+        var outputReturns = await _unitOfWork.InventoryReturns.Entities
+            .AsNoTracking()
+            .Include(r => r.RequestedByUser)
+            .Include(r => r.ApprovedByUser)
+            .Include(r => r.Items)
+            .Where(r => r.InventoryOutputId == output.Id && r.DeletedAt == null)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync(ct);
+
+        var activeReturnedByStock = outputReturns
+            .Where(r => r.Status is not (InventoryReturnStatus.Rejected or InventoryReturnStatus.Annulled))
+            .SelectMany(r => r.Items.Where(i => i.DeletedAt == null))
+            .GroupBy(i => i.ProductStockId)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.ReturnedQuantity));
+
+        var dispatchedByStock = new Dictionary<Guid, decimal>();
+        if (output.FuelRequest?.ProductStock != null)
+        {
+            dispatchedByStock[output.FuelRequest.ProductStockId] = output.FuelRequest.RequestedQuantity;
+        }
+        else if (output.SupplyRequest?.SupplyRequestItems != null)
+        {
+            foreach (var item in output.SupplyRequest.SupplyRequestItems.Where(i => i.IsActive && i.DeletedAt == null))
+            {
+                dispatchedByStock[item.ProductStockId] =
+                    dispatchedByStock.GetValueOrDefault(item.ProductStockId) + item.Amount;
+            }
+        }
+
+        detail.Returns = [.. outputReturns.Select(r => new InventoryOutputReturnSummaryDto
+        {
+            InventoryReturnId = r.Id,
+            Code = r.Code,
+            Reason = r.Reason,
+            Status = r.Status,
+            ResolutionType = r.ResolutionType,
+            TotalReturnedQuantity = r.Items.Where(i => i.DeletedAt == null).Sum(i => i.ReturnedQuantity),
+            RequestedByUserName = r.RequestedByUser?.Fullname ?? string.Empty,
+            RequestedByUserEmail = r.RequestedByUser?.Email,
+            ApprovedByUserName = r.ApprovedByUser?.Fullname,
+            ApprovedByUserEmail = r.ApprovedByUser?.Email,
+            ApprovedAt = r.ApprovedAt,
+            CreatedAt = r.CreatedAt
+        })];
+
         if (stockEntities.Count > 0)
         {
             var stockIds = stockEntities.Select(s => s.Id).Distinct().ToList();
@@ -117,6 +162,9 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             detail.InventoryStockInformations = [.. stockEntities.Select(stock =>
             {
                 var reserved = reservedByStock.GetValueOrDefault(stock.Id, 0m);
+                var dispatched = dispatchedByStock.GetValueOrDefault(stock.Id, 0m);
+                var returned = activeReturnedByStock.GetValueOrDefault(stock.Id, 0m);
+                var used = Math.Max(0m, dispatched - returned);
                 var unitMeasure = stock.UnitMeasure ?? stock.Product?.UnitMeasure;
 
                 return new InventoryOutputStockInformationDto
@@ -129,6 +177,9 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                     UnitMeasureId = stock.UnitMeasureId,
                     ReservedQuantity = reserved,
                     RealAvailableQuantity = stock.AvailableQuantity + reserved,
+                    DispatchedQuantity = dispatched,
+                    ReturnedQuantity = returned,
+                    UsedQuantity = used,
                     UnitMeasureName = unitMeasure?.Name,
                     UnitMeasureSymbol = unitMeasure?.Symbol
                 };
@@ -156,7 +207,10 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                 .FirstOrDefaultAsync(u => u.Id == output.DispatchedByUserId.Value, ct);
 
             detail.DispatchedByUserName = dispatchUser?.Fullname;
+            detail.DispatchedByUserEmail = dispatchUser?.Email;
         }
+
+        detail.RequestedByUserEmail = output.SupplyRequest?.User?.Email ?? output.FuelRequest?.User?.Email;
 
         if (detail.SupplyRequestDetail is not null && output.SupplyRequest != null)
         {
@@ -174,6 +228,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
 
             detail.SupplyRequestDetail.ApprovedByUserChiefName = approvedBy?.Fullname;
             detail.SupplyRequestDetail.AnnulledByUserChiefName = annulledBy?.Fullname;
+            detail.ApprovedByUserEmail = approvedBy?.Email;
 
             detail.SupplyRequestDetail.EquipmentInformation = output.SupplyRequest.Equipment is null
                 ? null
@@ -202,6 +257,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
 
             detail.FuelRequestDetail.ApprovedByUserChiefName = approvedBy?.Fullname;
             detail.FuelRequestDetail.AnnulledByUserChiefName = annulledBy?.Fullname;
+            detail.ApprovedByUserEmail = approvedBy?.Email;
 
             detail.FuelRequestDetail.WarehouseInformation = output.FuelRequest.Warehouse is null
                 ? null!
