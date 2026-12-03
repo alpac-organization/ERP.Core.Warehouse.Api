@@ -17,10 +17,22 @@ public class PatchCustomerCommand : BaseRequest, IRequest<CustomerIdResult>
     public string? IdentificationNumber { get; set; }
     public CustomerType? CustomerType { get; set; }
     public IdentificationType? IdentificationType { get; set; }
-    public Guid? ConsigneeId { get; set; }
-    public bool ClearConsignee { get; set; }
+    public Guid? AgencyId { get; set; }
+    public bool ClearAgency { get; set; }
     public int? CreditDays { get; set; }
     public int? GraceDays { get; set; }
     public string? Phone { get; set; }
     public string? Address { get; set; }
+    public string? ContactName { get; set; }
+    public string? ContactEmail { get; set; }
+
+    /// <summary>
+    ///     Nuevos adjuntos a agregar. null = no agregar.
+    /// </summary>
+    public List<CustomerAttachmentInput>? NewAttachments { get; set; }
+
+    /// <summary>
+    ///     Ids de adjuntos existentes a eliminar. [] = no eliminar.
+    /// </summary>
+    public List<Guid> AttachmentIdsToDelete { get; set; } = [];
 }

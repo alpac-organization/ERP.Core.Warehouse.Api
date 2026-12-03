@@ -12,11 +12,15 @@ public class RegisterCustomerCommand : BaseRequest, IRequest<CustomerIdResult>
     public string? IdentificationNumber { get; set; } = null!;
     public string? Phone { get; set; }
     public string? Address { get; set; }
+    public string? ContactName { get; set; }
+    public string? ContactEmail { get; set; }
 
     public CustomerType CustomerType { get; set; }
     public IdentificationType? IdentificationType { get; set; }
 
-    public Guid? ConsigneeId { get; set; }
+    public Guid? AgencyId { get; set; }
     public int CreditDays { get; set; }
     public int GraceDays { get; set; }
+
+    public List<CustomerAttachmentInput>? Attachments { get; set; } = [];
 }

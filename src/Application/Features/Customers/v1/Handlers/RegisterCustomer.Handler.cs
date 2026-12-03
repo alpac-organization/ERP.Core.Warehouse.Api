@@ -2,8 +2,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Interfaces.AWS;
 
-using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Services;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
@@ -13,13 +13,16 @@ using ERP.Core.Domain.Entities.Exceptions;
 
 using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
 using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Dtos;
+using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Helpers;
 using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Commands;
 
 using CustomerEntity = ERP.Core.Database.Domain.Entities.Catalogs.Customers;
+using CustomerAttachment = ERP.Core.Database.Domain.Entities.Catalogs.CustomerAttachment;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Handlers;
 
-public class RegisterCustomerHandler(IUnitOfWork unitOfWork, IErrorManager errorManager, ILogger<RegisterCustomerHandler> logger, ICodeGenerator codeGenerator)
+public class RegisterCustomerHandler(IUnitOfWork unitOfWork, IErrorManager errorManager,
+    ILogger<RegisterCustomerHandler> logger, ICodeGenerator codeGenerator, IS3StorageService s3StorageService)
     : BaseValidatorHandler<RegisterCustomerCommand, CustomerIdResult>(unitOfWork, errorManager)
 {
     public override async Task<CustomerIdResult> Handle(RegisterCustomerCommand request, CancellationToken ct)
@@ -40,14 +43,21 @@ public class RegisterCustomerHandler(IUnitOfWork unitOfWork, IErrorManager error
         if (duplicated)
             return _errorManager.ThrowBadRequest<CustomerIdResult>("El número de identificación ya está registrado.", "ERP:CUSTOMER_DUPLICATED");
 
-        if (request.ConsigneeId.HasValue)
+        if (request.AgencyId.HasValue)
         {
-            var consigneeExists = await _unitOfWork.Consignees.Entities
+            var agencyExists = await _unitOfWork.Agencies.Entities
                 .AsNoTracking()
-                .AnyAsync(c => c.Id == request.ConsigneeId.Value && c.DeletedAt == null, ct);
+                .AnyAsync(a => a.Id == request.AgencyId.Value && a.DeletedAt == null, ct);
 
-            if (!consigneeExists)
-                return _errorManager.ThrowBadRequest<CustomerIdResult>("El consignatario indicado no existe.", "ERP:CONSIGNEE_NOT_FOUND");
+            if (!agencyExists)
+                return _errorManager.ThrowBadRequest<CustomerIdResult>("La agencia indicada no existe.", "ERP:AGENCY_NOT_FOUND");
+        }
+
+        var attachments = new List<CustomerAttachment>();
+
+        foreach (var input in request.Attachments ?? [])
+        {
+            attachments.Add(await CustomerAttachmentHelper.UploadAsync(s3StorageService, input, access.User.Id, ct));
         }
 
         CustomerEntity? customer = null;
@@ -63,6 +73,9 @@ public class RegisterCustomerHandler(IUnitOfWork unitOfWork, IErrorManager error
                     throw new CoreException(new ErrorResponse(500, "ERP:INTERNAL_ERROR", "Ocurrió un error al generar el código de cliente"));
 
                 customer = request.ToCustomerEntity(companyId, code);
+
+                if (attachments.Count > 0)
+                    customer.Attachments = CustomerAttachmentHelper.Serialize(attachments);
 
                 await _unitOfWork.Customers.RegisterCustomer(customer);
                 await _unitOfWork.SaveChangesAsync(token);

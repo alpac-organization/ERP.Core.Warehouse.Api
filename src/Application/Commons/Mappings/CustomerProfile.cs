@@ -15,7 +15,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 
             CreateMap<Customers, CustomerDetail>()
                 .ForMember(dest => dest.CustomerId, opt => opt.MapFrom(src => src.Id))
-                .ForMember(dest => dest.ConsigneeName, opt => opt.MapFrom(src => src.Consignees.Name));
+                .ForMember(dest => dest.AgencyName, opt => opt.MapFrom(src => src.Agencies != null ? src.Agencies.Name : null))
+                .ForMember(dest => dest.Attachments, opt => opt.Ignore());
 
             CreateMap<Customers, CustomerInformation>()
                 .ForMember(dest => dest.CustomerId, opt => opt.MapFrom(src => src.Id))
@@ -37,11 +38,13 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 CustomerType = command.CustomerType,
                 IdentificationType = command.IdentificationType,
                 CompanyId = companyId,
-                ConsigneeId = command.ConsigneeId,
+                AgencyId = command.AgencyId,
                 CreditDays = command.CreditDays,
                 GraceDays = command.GraceDays,
                 Phone = command.Phone?.Trim(),
-                Address = command.Address?.Trim()
+                Address = command.Address?.Trim(),
+                ContactName = string.IsNullOrWhiteSpace(command.ContactName) ? null : command.ContactName.Trim(),
+                ContactEmail = string.IsNullOrWhiteSpace(command.ContactEmail) ? null : command.ContactEmail.Trim()
             };
         }
     }
