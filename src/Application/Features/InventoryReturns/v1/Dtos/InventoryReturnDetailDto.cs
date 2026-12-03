@@ -32,11 +32,15 @@ public class InventoryReturnDetailDto
     public Guid? PurchaseOrderId { get; set; }
 
     public string RequestedByUserName { get; set; } = default!;
+    public string? RequestedByUserEmail { get; set; }
     public string? ApprovedByUserName { get; set; }
+    public string? ApprovedByUserEmail { get; set; }
     public DateTime? ApprovedAt { get; set; }
     public string? ReceivedByUserName { get; set; }
+    public string? ReceivedByUserEmail { get; set; }
     public DateTime? ReceivedAt { get; set; }
     public string? ResolvedByUserName { get; set; }
+    public string? ResolvedByUserEmail { get; set; }
     public DateTime? ResolvedAt { get; set; }
     public DateTime CreatedAt { get; set; }
 
