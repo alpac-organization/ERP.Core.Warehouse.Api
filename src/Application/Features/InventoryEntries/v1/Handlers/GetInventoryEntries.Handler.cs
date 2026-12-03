@@ -29,7 +29,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
 
             var inventoryEntriesQuery = _unitOfWork.InventoryEntries.Entities
                 .Include(inventory => inventory.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.WorkArea)
                 .Include(inventory => inventory.Branch)
                 .Include(inventory => inventory.WorkArea)

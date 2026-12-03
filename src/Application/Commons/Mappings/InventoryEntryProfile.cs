@@ -22,7 +22,10 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                     src.PurchaseOrder.PurchaseRequest.WorkArea != null
                         ? src.PurchaseOrder.PurchaseRequest.WorkArea
                         : src.WorkArea))
-                .ForMember(dest => dest.PurchaseRequestCode,   opt => opt.MapFrom(src => src.PurchaseOrder.PurchaseRequest.Code));
+                .ForMember(dest => dest.PurchaseRequestCode, opt => opt.MapFrom(src =>
+                    src.PurchaseOrder != null && src.PurchaseOrder.PurchaseRequest != null
+                        ? src.PurchaseOrder.PurchaseRequest.Code
+                        : null));
 
             CreateMap<InventoryEntry, InventoryEntryDetailDto>()
                 .IncludeBase<InventoryEntry, InventoryEntryDto>()
@@ -32,13 +35,14 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                     src.PurchaseOrder.PurchaseRequest.WorkArea != null
                         ? src.PurchaseOrder.PurchaseRequest.WorkArea
                         : src.WorkArea))
-                .ForMember(dest => dest.PurchaseRequestInformation, opt => opt.MapFrom(src => src.PurchaseOrder.PurchaseRequest))
+                .ForMember(dest => dest.PurchaseRequestInformation, opt => opt.MapFrom(src =>
+                    src.PurchaseOrder != null ? src.PurchaseOrder.PurchaseRequest : null))
                 .ForMember(dest => dest.CostCenterInformation, opt => opt.MapFrom(src =>
                     src.PurchaseOrder != null && src.PurchaseOrder.PurchaseRequest != null
                         ? src.PurchaseOrder.PurchaseRequest.CostCenter
                         : null))
                 .ForMember(dest => dest.PurchaseRequestItems, opt => opt.MapFrom(src =>
-                    src.PurchaseOrder.PurchaseRequest != null
+                    src.PurchaseOrder != null && src.PurchaseOrder.PurchaseRequest != null
                         ? src.PurchaseOrder.PurchaseRequest.PurchaseRequestItems
                         : new List<PurchaseRequestItem>()));
 

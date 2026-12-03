@@ -39,55 +39,58 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 .Include(entry => entry.Branch)
                 .Include(entry => entry.WorkArea)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.Supplier)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.Supplier)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.ReviewedByUser)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.ReviewedByUser)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseOrderItems)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseOrderItems)
                         .ThenInclude(orderItem => orderItem.Product)
                             .ThenInclude(product => product.CostCenter)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseOrderItems)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseOrderItems)
                         .ThenInclude(orderItem => orderItem.Product)
                             .ThenInclude(product => product.UnitMeasure)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.WorkArea)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.CostCenter)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.RegistrationUser)
                             .ThenInclude(user => user.Profiles
                                 .Where(profile => profile.CompanyId == profileCompanyId)
                                 .Take(1))
                             .ThenInclude(profile => profile.WorkArea)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.AnnulledByUser)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
                             .ThenInclude(item => item.Product)
                                 .ThenInclude(product => product.CostCenter)
-                .Include(entry => entry.PurchaseOrder.PurchaseRequest)
-                    .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
-                        .ThenInclude(item => item.UnitMeasure)
-                .Include(entry => entry.PurchaseOrder.PurchaseRequest)
-                    .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
-                        .ThenInclude(item => item.Quotations.Where(quotation =>
-                            quotation.IsActive &&
-                            quotation.DeletedAt == null &&
-                            quotation.IsAcceptedForPurchase))
-                            .ThenInclude(quotation => quotation.Supplier)
-                .Include(entry => entry.PurchaseOrder.PurchaseRequest)
-                    .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
-                        .ThenInclude(item => item.Quotations.Where(quotation =>
-                            quotation.IsActive &&
-                            quotation.DeletedAt == null &&
-                            quotation.IsAcceptedForPurchase))
-                            .ThenInclude(quotation => quotation.SupplierProduct);
+                .Include(entry => entry.PurchaseOrder)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
+                        .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
+                            .ThenInclude(item => item.UnitMeasure)
+                .Include(entry => entry.PurchaseOrder)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
+                        .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
+                            .ThenInclude(item => item.Quotations.Where(quotation =>
+                                quotation.IsActive &&
+                                quotation.DeletedAt == null &&
+                                quotation.IsAcceptedForPurchase))
+                                .ThenInclude(quotation => quotation.Supplier)
+                .Include(entry => entry.PurchaseOrder)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
+                        .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
+                            .ThenInclude(item => item.Quotations.Where(quotation =>
+                                quotation.IsActive &&
+                                quotation.DeletedAt == null &&
+                                quotation.IsAcceptedForPurchase))
+                                .ThenInclude(quotation => quotation.SupplierProduct);
 
             var roleType = access.Role?.RoleType;
             var isAdministrator = roleType == RoleType.Administrator;
