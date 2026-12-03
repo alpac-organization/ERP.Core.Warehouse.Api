@@ -28,6 +28,15 @@ public class CreateInventoryReturnHandler(
                 "Debe seleccionar al menos un producto para devolver.",
                 "ERP:INVENTORY_RETURN_ITEMS_REQUIRED");
 
+        var validEvidenceBase64 = (request.EvidenceImagesBase64 ?? [])
+            .Where(img => !string.IsNullOrWhiteSpace(img))
+            .ToList();
+
+        if (validEvidenceBase64.Count == 0)
+            return _errorManager.ThrowBadRequest<Guid>(
+                "Debe adjuntar al menos una imagen de evidencia fotográfica.",
+                "ERP:INVENTORY_RETURN_EVIDENCE_REQUIRED");
+
         var output = await _unitOfWork.InventoryOutputs.Entities
             .Include(o => o.Branch)
             .Include(o => o.SupplyRequest)
@@ -126,8 +135,8 @@ public class CreateInventoryReturnHandler(
             });
         }
 
-        var uploadedEvidence = new List<ReturnEvidenceImage>();
-        foreach (var imageBase64 in (request.EvidenceImagesBase64 ?? []).Where(img => !string.IsNullOrWhiteSpace(img)))
+        var uploadedEvidence = new List<ReturnEvidenceImage>(validEvidenceBase64.Count);
+        foreach (var imageBase64 in validEvidenceBase64)
         {
             var imageUrl = await s3StorageService.UploadImageAsync(
                 "Warehouse",
