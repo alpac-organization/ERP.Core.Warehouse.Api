@@ -43,7 +43,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 .Include(entry => entry.Branch)
                 .Include(entry => entry.WorkArea)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(order => order.PurchaseRequest)
+                    .ThenInclude(order => order!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.WorkArea)
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(

@@ -1,0 +1,190 @@
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+using ERP.Core.Application.Commons.Utils;
+using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Database.Domain.Enums;
+using ERP.Core.Database.Domain.Entities.Inventory;
+using ERP.Core.Database.Application.Commons.Interfaces.Bases;
+using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
+
+using ERP.Core.Warehouse.Api.Application.Features.InventoryReturns.v1.Commands;
+
+namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReturns.v1.Handlers;
+
+public class ResolveInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager errorManager)
+    : BaseValidatorHandler<ResolveInventoryReturnCommand, Unit>(unitOfWork, errorManager)
+{
+    public override async Task<Unit> Handle(ResolveInventoryReturnCommand request, CancellationToken ct)
+    {
+        var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, ct);
+        if (!access.IsSuccess) return access.ErrorResponse;
+
+        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Supervisor))
+            return _errorManager.ThrowUnauthorized<Unit>(
+                "No tiene permisos para resolver y cerrar devoluciones.",
+                "ERP:INVALID_ACCESS");
+
+        var entity = await _unitOfWork.InventoryReturns.Entities
+            .Include(r => r.Branch)
+            .Include(r => r.Items)
+                .ThenInclude(i => i.ProductStock)
+                    .ThenInclude(ps => ps.Product)
+            .FirstOrDefaultAsync(r =>
+                r.Id == request.InventoryReturnId &&
+                r.DeletedAt == null &&
+                r.Branch.CompanyId == request.CompanyId, ct);
+
+        if (entity is null)
+            return _errorManager.ThrowNotFound<Unit>(
+                "La devolución de inventario no fue encontrada.",
+                "ERP:INVENTORY_RETURN_NOT_FOUND");
+
+        if (entity.Status is not (InventoryReturnStatus.InTransit or InventoryReturnStatus.UnderSupplierClaim))
+            return _errorManager.ThrowBadRequest<Unit>(
+                "La devolución debe estar recibida en bodega (En tránsito o En reclamo) para resolverse.",
+                "ERP:INVENTORY_RETURN_INVALID_STATUS");
+
+        if (request.ResolutionType == InventoryReturnResolutionType.SupplierCreditNoteOrCash &&
+            string.IsNullOrWhiteSpace(request.CreditNoteOrReceiptNumber))
+            return _errorManager.ThrowBadRequest<Unit>(
+                "Debe ingresar el número de Nota de Crédito o comprobante de efectivo.",
+                "ERP:INVENTORY_RETURN_CREDIT_NOTE_REQUIRED");
+
+        var nowUtc = DateTime.UtcNow;
+        var localNow = NicaraguaTime.Now();
+        var activeItems = entity.Items.Where(i => i.DeletedAt == null && i.ReturnedQuantity > 0).ToList();
+
+        if (activeItems.Count == 0)
+            return _errorManager.ThrowBadRequest<Unit>(
+                "La devolución no tiene ítems activos para procesar.",
+                "ERP:INVENTORY_RETURN_NO_ITEMS");
+
+        var restoresAvailableStock = request.ResolutionType is
+            InventoryReturnResolutionType.ReturnToStock or
+            InventoryReturnResolutionType.SupplierPhysicalReplacement;
+
+        // Siempre se registra la entrada al inventario procedente de la devolución de lo despachado.
+        var entryCode = $"ENT-DEV-{entity.Code}";
+        var inventoryEntry = new InventoryEntry
+        {
+            Id = Guid.NewGuid(),
+            Code = entryCode,
+            Observations = string.IsNullOrWhiteSpace(request.ResolutionNotes)
+                ? $"Entrada por devolución {entity.Code}"
+                : $"Entrada por devolución {entity.Code} - {request.ResolutionNotes.Trim()}",
+            EntryType = EntryType.Return,
+            EntryStatus = EntryStatus.ApprovedEntry,
+            WorkAreaId = entity.WorkAreaId,
+            BranchId = entity.BranchId,
+            PurchaseOrderId = entity.PurchaseOrderId,
+            InventoryReturnId = entity.Id
+        };
+
+        await _unitOfWork.InventoryEntries.RegisterInventoryEntry(inventoryEntry);
+
+        foreach (var item in activeItems)
+        {
+            var stock = item.ProductStock;
+            if (stock is null) continue;
+
+            var previousUnits = stock.AvailableQuantity;
+            var previousCost = stock.WeightedAverageCost;
+            var returnQty = item.ReturnedQuantity;
+            var unitCost = item.UnitCost > 0 ? item.UnitCost : previousCost;
+
+            var newTotalUnits = previousUnits + returnQty;
+            var newAverageCost = newTotalUnits > 0
+                ? Math.Round(((previousUnits * previousCost) + (returnQty * unitCost)) / newTotalUnits, 3)
+                : unitCost;
+
+            var returnInputTotal = Math.Round(returnQty * unitCost, 3);
+            var returnKardexTotal = Math.Round(newTotalUnits * newAverageCost, 3);
+
+            var returnKardex = new Kardex
+            {
+                Id = Guid.NewGuid(),
+                KardexType = KardexType.Operational,
+                ReferenceType = ReferenceType.None,
+                MovementType = KardexMovementType.Returns,
+                Units = returnQty,
+                UnitCost = unitCost,
+                TotalInput = returnInputTotal,
+                TotalOutput = 0m,
+                TotalUnits = newTotalUnits,
+                AverageCost = newAverageCost,
+                TotalKardex = returnKardexTotal,
+                TransactionDate = DateOnly.FromDateTime(localNow),
+                TransactionTime = TimeOnly.FromDateTime(localNow),
+                ProductId = stock.ProductId,
+                MovementByUserId = request.UserId,
+                WorkAreaId = entity.WorkAreaId,
+                CostCenterId = entity.CostCenterId,
+                InventoryEntryId = inventoryEntry.Id,
+                InventoryOutputId = entity.InventoryOutputId
+            };
+
+            await _unitOfWork.Kardex.RegisterKardexMovement(returnKardex);
+
+            if (restoresAvailableStock)
+            {
+                stock.AvailableQuantity = newTotalUnits;
+                stock.WeightedAverageCost = newAverageCost;
+            }
+            else
+            {
+                // Nota de crédito/efectivo o ajuste contable (baja): se registra la salida de ajuste
+                // para mantener trazabilidad completa en Kárdex sin inflar disponibilidad física.
+                var adjustmentOutputTotal = Math.Round(returnQty * newAverageCost, 3);
+                var afterExitUnits = previousUnits;
+                var afterExitTotal = Math.Round(afterExitUnits * previousCost, 3);
+
+                var exitKardex = new Kardex
+                {
+                    Id = Guid.NewGuid(),
+                    KardexType = KardexType.Administrative,
+                    ReferenceType = ReferenceType.None,
+                    MovementType = KardexMovementType.Exit,
+                    Units = returnQty,
+                    UnitCost = newAverageCost,
+                    TotalInput = 0m,
+                    TotalOutput = adjustmentOutputTotal,
+                    TotalUnits = afterExitUnits,
+                    AverageCost = previousCost,
+                    TotalKardex = afterExitTotal,
+                    TransactionDate = DateOnly.FromDateTime(localNow),
+                    TransactionTime = TimeOnly.FromDateTime(localNow.AddSeconds(1)),
+                    ProductId = stock.ProductId,
+                    MovementByUserId = request.UserId,
+                    WorkAreaId = entity.WorkAreaId,
+                    CostCenterId = entity.CostCenterId,
+                    InventoryEntryId = inventoryEntry.Id,
+                    InventoryOutputId = entity.InventoryOutputId
+                };
+
+                await _unitOfWork.Kardex.RegisterKardexMovement(exitKardex);
+            }
+
+            if (stock.AvailableQuantity <= 0)
+                stock.Status = ProductStockStatus.Empty;
+            else if (stock.AvailableQuantity <= stock.MinimumStock)
+                stock.Status = ProductStockStatus.LowBalance;
+            else
+                stock.Status = ProductStockStatus.Stable;
+
+            await _unitOfWork.ProductStocks.UpdateAsync(stock);
+        }
+
+        entity.ResolutionType = request.ResolutionType;
+        entity.ResolutionNotes = request.ResolutionNotes?.Trim();
+        entity.CreditNoteOrReceiptNumber = request.CreditNoteOrReceiptNumber?.Trim();
+        entity.Status = InventoryReturnStatus.Completed;
+        entity.ResolvedByUserId = request.UserId;
+        entity.ResolvedAt = nowUtc;
+
+        await _unitOfWork.InventoryReturns.UpdateAsync(entity);
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        return Unit.Value;
+    }
+}
