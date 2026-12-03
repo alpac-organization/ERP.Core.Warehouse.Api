@@ -1,12 +1,12 @@
 using ERP.Core.Application.Commons.Bases;
-using ERP.Core.Warehouse.Api.Application.Features.Consignees.v1.Queries;
+using ERP.Core.Warehouse.Api.Application.Features.Agencies.v1.Queries;
 using FluentValidation;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Consignees.v1.Validators;
+namespace ERP.Core.Warehouse.Api.Application.Features.Agencies.v1.Validators;
 
-public class GetConsigneesValidator : BaseRequestValidator<GetConsigneesQuery>
+public class GetAgenciesValidator : BaseRequestValidator<GetAgenciesQuery>
 {
-    public GetConsigneesValidator()
+    public GetAgenciesValidator()
     {
         RuleFor(x => x.PageNumber)
             .GreaterThan(0).WithMessage("El número de página debe ser mayor a 0.");

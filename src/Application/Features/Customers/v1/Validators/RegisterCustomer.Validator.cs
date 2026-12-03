@@ -32,5 +32,27 @@ public class RegisterCustomerValidator : BaseRequestValidator<RegisterCustomerCo
 
         RuleFor(c => c.Address)
             .MaximumLength(300).WithMessage("La dirección no puede superar los 300 caracteres.");
+
+        RuleFor(c => c.ContactName)
+            .MaximumLength(100).WithMessage("El nombre de contacto no puede superar los 100 caracteres.");
+
+        RuleFor(c => c.ContactEmail)
+            .MaximumLength(150).WithMessage("El correo de contacto no puede superar los 150 caracteres.")
+            .EmailAddress().WithMessage("El correo de contacto no es válido.");
+
+        RuleForEach(c => c.Attachments).ChildRules(attachment =>
+        {
+            attachment.RuleFor(a => a.FileName)
+                .NotEmpty().WithMessage("El nombre del archivo es requerido.")
+                .MaximumLength(255).WithMessage("El nombre del archivo no puede superar los 255 caracteres.");
+
+            attachment.RuleFor(a => a.FileType)
+                .NotEmpty().WithMessage("El tipo de adjunto es requerido.")
+                .Must(t => t == "image" || t == "document")
+                .WithMessage("El tipo de adjunto debe ser 'image' o 'document'.");
+
+            attachment.RuleFor(a => a.FileBase64)
+                .NotEmpty().WithMessage("El archivo en base64 es requerido.");
+        });
     }
 }
