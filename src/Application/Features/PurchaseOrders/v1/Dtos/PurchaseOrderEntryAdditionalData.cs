@@ -6,6 +6,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos
     public class PurchaseOrderEntryAdditionalData : InventoryEntryAdditionalData
     {
         public Guid? PurchaseOrderId { get; set; }
+        public Guid? ProcessedByUserId { get; set; }
+        public string? ProcessedByUserName { get; set; }
         public Guid? SupplierId { get; set; }
         public string? SupplierName { get; set; }
         public decimal? ExchangeRateApplied { get; set; }

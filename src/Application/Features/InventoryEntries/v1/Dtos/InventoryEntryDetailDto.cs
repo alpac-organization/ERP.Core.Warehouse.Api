@@ -22,6 +22,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos
         public Guid? SupplierId { get; set; }
         public string? SupplierName { get; set; }
         public string? SupplierIdentification { get; set; }
+        public string? ProcessedByUserName { get; set; }
         public string? RegisteredByUserName { get; set; }
         public DateTime? RegisteredAt { get; set; }
         public string? ApprovedByUserName { get; set; }

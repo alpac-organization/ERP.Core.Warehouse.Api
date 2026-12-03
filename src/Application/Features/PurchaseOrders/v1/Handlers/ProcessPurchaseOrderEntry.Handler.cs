@@ -1,5 +1,7 @@
+using System.Text.Json;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Application.Commons.Interfaces;
 
 using ERP.Core.Database.Domain.Enums;
@@ -8,6 +10,7 @@ using ERP.Core.Database.Application.Commons.Interfaces.Services;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
+using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Commands;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
@@ -84,6 +87,14 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
             inventoryEntryEntity.WorkAreaId = purchaseOrder.PurchaseRequest.AreaId;
             inventoryEntryEntity.PurchaseOrderId = purchaseOrder.Id;
             inventoryEntryEntity.Code = Code?.ToUpperInvariant();
+            inventoryEntryEntity.AdditionalData = JsonSerializer.Serialize(
+                new PurchaseOrderEntryAdditionalData
+                {
+                    PurchaseOrderId = purchaseOrder.Id,
+                    ProcessedByUserId = access.User.Id,
+                    ProcessedByUserName = access.User.Fullname
+                },
+                JsonManager.SnakeCaseOptions);
 
             await _unitOfWork.InventoryEntries.RegisterInventoryEntry(inventoryEntryEntity);
 
