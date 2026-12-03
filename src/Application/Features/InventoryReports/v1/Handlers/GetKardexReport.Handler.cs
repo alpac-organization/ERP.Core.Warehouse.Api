@@ -226,14 +226,32 @@ public class GetKardexReportHandler(
         Dictionary<Guid, InitialBalance> initialBalances,
         Dictionary<Guid, List<KardexEntity>> movementsByProduct)
     {
-        initialBalances.TryGetValue(product.Id, out var initial);
+        var hasPriorBalance = initialBalances.TryGetValue(product.Id, out var initial);
 
         var initialUnits = initial?.Units ?? 0m;
         var initialKardex = initial?.Kardex ?? 0m;
-        var initialAvgCost = initialUnits > 0m ? initialKardex / initialUnits : 0m;
-        var movements = movementsByProduct.TryGetValue(product.Id, out var productMovements)
+        var rawMovements = movementsByProduct.TryGetValue(product.Id, out var productMovements)
             ? productMovements
             : [];
+
+        List<KardexEntity> movements = rawMovements;
+
+        // Si el producto fue registrado dentro del periodo con stock inicial y no tiene saldo previo,
+        // promovemos esa carga inicial a la barra de Saldo Inicial (PDF y Excel) para que no se
+        // mezcle como una "Compra" más del periodo.
+        if (!hasPriorBalance && rawMovements.Count > 0)
+        {
+            var initialStockMovements = rawMovements.Where(IsInitialStockMovement).ToList();
+            if (initialStockMovements.Count > 0)
+            {
+                initialUnits = RoundUnits(initialStockMovements.Sum(k => k.Units));
+                initialKardex = Round(initialStockMovements.Sum(k =>
+                    k.TotalKardex > 0m ? k.TotalKardex : Round(k.Units * k.UnitCost)));
+                movements = rawMovements.Where(k => !IsInitialStockMovement(k)).ToList();
+            }
+        }
+
+        var initialAvgCost = initialUnits > 0m ? initialKardex / initialUnits : 0m;
         var rows = BuildRowSources(movements, initialUnits, initialKardex, initialAvgCost);
 
         return new KardexProductSource
@@ -247,6 +265,11 @@ public class GetKardexReportHandler(
             Summary = BuildSummary(initialUnits, initialKardex, initialAvgCost, rows)
         };
     }
+
+    private static bool IsInitialStockMovement(KardexEntity movement) =>
+        movement.MovementType == KardexMovementType.Buys &&
+        !movement.InventoryEntryId.HasValue &&
+        movement.ReferenceType == ReferenceType.None;
 
     private static List<KardexMovementSource> BuildRowSources(
         List<KardexEntity> movements,
@@ -301,7 +324,11 @@ public class GetKardexReportHandler(
                     TotalInput = totalInput,
                     TotalOutput = totalOutput
                 },
-                MovementType = isEntry ? "Compra" : "Salida",
+                MovementType = IsInitialStockMovement(movement)
+                    ? "Inventario inicial"
+                    : isEntry
+                        ? "Compra"
+                        : "Salida",
                 RecordNumber = isEntry
                     ? movement.InventoryEntry?.Code?.Trim().ToUpperInvariant()
                     : movement.InventoryOutput?.Code?.Trim().ToUpperInvariant(),
@@ -390,17 +417,17 @@ public class GetKardexReportHandler(
         {
             query = query.Where(k => k.TransactionDate < from);
             return await query
-                .OrderByDescending(k => k.TransactionDate)
+                .OrderByDescending(k => k.CreatedAt)
+                .ThenByDescending(k => k.TransactionDate)
                 .ThenByDescending(k => k.TransactionTime)
-                .ThenByDescending(k => k.CreatedAt)
                 .ToListAsync(ct);
         }
 
         query = query.Where(k => k.TransactionDate >= from && k.TransactionDate <= to);
         return await query
-            .OrderBy(k => k.TransactionDate)
+            .OrderBy(k => k.CreatedAt)
+            .ThenBy(k => k.TransactionDate)
             .ThenBy(k => k.TransactionTime)
-            .ThenBy(k => k.CreatedAt)
             .ToListAsync(ct);
     }
 
@@ -415,7 +442,7 @@ public class GetKardexReportHandler(
         if (movement.InventoryOutput?.SupplyRequestId.HasValue == true)
             return ReferenceType.RQ;
 
-        if (movement.InventoryEntryId.HasValue || movement.MovementType == KardexMovementType.Buys)
+        if (movement.InventoryEntryId.HasValue)
             return ReferenceType.FT;
 
         return ReferenceType.None;

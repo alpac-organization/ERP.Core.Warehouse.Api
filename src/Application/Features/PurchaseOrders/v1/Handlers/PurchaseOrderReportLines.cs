@@ -71,7 +71,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         var isTaxExempt = orderItem.Product?.IsTaxExempt
                             ?? requestItem?.Product?.IsTaxExempt
                             ?? false;
-                        iva = RoundMoney(purchaseTaxService.CalculateIva(priceTotal, isTaxExempt, rates));
+                        var supplierConstitutionType = quotation?.Supplier?.ConstitutionType
+                            ?? purchaseOrder.Supplier?.ConstitutionType;
+                        iva = RoundMoney(purchaseTaxService.CalculateIva(
+                            priceTotal,
+                            isTaxExempt,
+                            rates,
+                            supplierConstitutionType));
                     }
 
                     return new PurchaseOrderReportItemDto

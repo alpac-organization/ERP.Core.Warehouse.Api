@@ -68,11 +68,20 @@ namespace ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Services
             return preferential ?? supplierProduct.UnitPrice;
         }
 
-        /* este Calcula el monto del IVA a partir del subtotal, el estado de exención y la tasa de IVA vigente.
-        / Retornando 0 si el proveedor es exento, la tasa de IVA no es válida o el subtotal es menor o igual a 0. */
-        public decimal CalculateIva(decimal subtotal, bool isTaxExempt, PurchaseTaxRates rates)
+        /* Calcula el monto del IVA a partir del subtotal, el tipo de constitución del proveedor,
+         * la exención del producto y la tasa de IVA vigente.
+         * Si el proveedor es Persona Natural o el producto es exento, retorna 0. */
+        public decimal CalculateIva(
+            decimal subtotal,
+            bool productIsTaxExempt,
+            PurchaseTaxRates rates,
+            ConstitutionType? supplierConstitutionType = null)
         {
-            if (isTaxExempt || !rates.Iva.HasValue || rates.Iva.Value <= 0 || subtotal <= 0)
+            if (supplierConstitutionType == ConstitutionType.Natural ||
+                productIsTaxExempt ||
+                !rates.Iva.HasValue ||
+                rates.Iva.Value <= 0 ||
+                subtotal <= 0)
             {
                 return 0m;
             }

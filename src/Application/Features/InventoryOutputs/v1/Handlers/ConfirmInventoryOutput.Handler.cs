@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
+using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Application.Commons.Interfaces;
 
 using ERP.Core.Database.Domain.Enums;
@@ -32,6 +33,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
             if (error is not null) return error ?? Unit.Value;
 
             var now = DateTime.UtcNow;
+            var localNow = NicaraguaTime.Now();
             var lowStockItems = new List<(string Name, string Code, decimal Available, decimal Minimum)>();
 
             // Calcular cantidades por stock (despacho completo)
@@ -45,7 +47,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
 
                 if (stock is null) continue;
 
-                var lowStock = await ProcessStockAsync(stock, dispatched, output!, request.UserId, now, ct);
+                var lowStock = await ProcessStockAsync(stock, dispatched, output!, request.UserId, localNow, ct);
                 if (lowStock.HasValue)
                     lowStockItems.Add(lowStock.Value);
             }

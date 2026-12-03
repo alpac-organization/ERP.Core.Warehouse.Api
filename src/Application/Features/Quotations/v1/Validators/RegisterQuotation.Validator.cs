@@ -122,10 +122,19 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Quotations.v1.Validators
                 .When(x => x.Attachments?.ImagesBase64 is { Count: > 0 })
                 .WithMessage("Solo se permiten hasta 2 imágenes por cotización.");
 
+            RuleFor(x => x.Attachments)
+                .NotNull()
+                .WithMessage("El PDF de la proforma es obligatorio.");
+
             RuleFor(x => x.Attachments!.PdfBase64)
                 .NotEmpty()
-                .When(x => x.Attachments is not null && !string.IsNullOrWhiteSpace(x.Attachments.PdfFileName))
-                .WithMessage("Debe enviar el contenido Base64 del PDF cuando indica un nombre de archivo.");
+                .When(x => x.Attachments is not null)
+                .WithMessage("El PDF de la proforma es obligatorio.");
+
+            RuleFor(x => x.Attachments!.PdfFileName)
+                .NotEmpty()
+                .When(x => x.Attachments is not null)
+                .WithMessage("El nombre del archivo PDF de la proforma es obligatorio.");
         }
     }
 }

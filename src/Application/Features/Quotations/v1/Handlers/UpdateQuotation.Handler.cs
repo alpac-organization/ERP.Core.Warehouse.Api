@@ -239,7 +239,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Quotations.v1.Handlers
                 quotation.Iva = purchaseTaxService.CalculateIva(
                     subtotal,
                     quotation.PurchaseRequestItem?.Product?.IsTaxExempt ?? false,
-                    rates);
+                    rates,
+                    quotation.Supplier?.ConstitutionType);
 
                 var details = quotation.Supplier?.SupplierDetails;
                 var retention = purchaseTaxService.CalculateRetentions(
