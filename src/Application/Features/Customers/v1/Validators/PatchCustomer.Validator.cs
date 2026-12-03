@@ -16,12 +16,16 @@ public class PatchCustomerValidator : BaseRequestValidator<PatchCustomerCommand>
                 || !string.IsNullOrWhiteSpace(x.IdentificationNumber)
                 || x.CustomerType.HasValue
                 || x.IdentificationType.HasValue
-                || x.ConsigneeId.HasValue
-                || x.ClearConsignee
+                || x.AgencyId.HasValue
+                || x.ClearAgency
                 || x.CreditDays.HasValue
                 || x.GraceDays.HasValue
                 || x.Phone is not null
-                || x.Address is not null)
+                || x.Address is not null
+                || x.ContactName is not null
+                || x.ContactEmail is not null
+                || x.NewAttachments is { Count: > 0 }
+                || x.AttachmentIdsToDelete is { Count: > 0 })
             .WithMessage("Debe proporcionar al menos un campo para actualizar.");
 
         When(x => !string.IsNullOrWhiteSpace(x.LegalName), () =>
@@ -71,5 +75,36 @@ public class PatchCustomerValidator : BaseRequestValidator<PatchCustomerCommand>
             RuleFor(x => x.Address!)
                 .MaximumLength(300).WithMessage("La dirección no puede superar los 300 caracteres.");
         });
+
+        When(x => x.ContactName is not null, () =>
+        {
+            RuleFor(x => x.ContactName!)
+                .MaximumLength(100).WithMessage("El nombre de contacto no puede superar los 100 caracteres.");
+        });
+
+        When(x => x.ContactEmail is not null, () =>
+        {
+            RuleFor(x => x.ContactEmail!)
+                .MaximumLength(150).WithMessage("El correo de contacto no puede superar los 150 caracteres.")
+                .EmailAddress().WithMessage("El correo de contacto no es válido.");
+        });
+
+        RuleForEach(x => x.NewAttachments).ChildRules(attachment =>
+        {
+            attachment.RuleFor(a => a.FileName)
+                .NotEmpty().WithMessage("El nombre del archivo es requerido.")
+                .MaximumLength(255).WithMessage("El nombre del archivo no puede superar los 255 caracteres.");
+
+            attachment.RuleFor(a => a.FileType)
+                .NotEmpty().WithMessage("El tipo de adjunto es requerido.")
+                .Must(t => t == "image" || t == "document")
+                .WithMessage("El tipo de adjunto debe ser 'image' o 'document'.");
+
+            attachment.RuleFor(a => a.FileBase64)
+                .NotEmpty().WithMessage("El archivo en base64 es requerido.");
+        });
+
+        RuleForEach(x => x.AttachmentIdsToDelete)
+            .NotEmpty().WithMessage("El identificador de adjunto a eliminar no puede estar vacío.");
     }
 }

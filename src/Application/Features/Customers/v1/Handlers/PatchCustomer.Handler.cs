@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Interfaces.AWS;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
@@ -7,10 +9,11 @@ using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Commands;
+using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Helpers;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Handlers;
 
-public class PatchCustomerHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager)
+public class PatchCustomerHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IS3StorageService _s3StorageService)
     : BaseValidatorHandler<PatchCustomerCommand, CustomerIdResult>(_unitOfWork, _errorManager)
 {
     public override async Task<CustomerIdResult> Handle(PatchCustomerCommand request, CancellationToken cancellationToken)
@@ -40,20 +43,20 @@ public class PatchCustomerHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
             customer.IdentificationNumber = identificationNumber;
         }
 
-        if (request.ConsigneeId.HasValue)
+        if (request.AgencyId.HasValue)
         {
-            var consigneeExists = await _unitOfWork.Consignees.Entities
+            var agencyExists = await _unitOfWork.Agencies.Entities
                 .AsNoTracking()
-                .AnyAsync(c => c.Id == request.ConsigneeId.Value && c.DeletedAt == null, cancellationToken);
+                .AnyAsync(a => a.Id == request.AgencyId.Value && a.DeletedAt == null, cancellationToken);
 
-            if (!consigneeExists)
-                return _errorManager.ThrowBadRequest<CustomerIdResult>("El consignatario indicado no existe.", "ERP:CONSIGNEE_NOT_FOUND");
+            if (!agencyExists)
+                return _errorManager.ThrowBadRequest<CustomerIdResult>("La agencia indicada no existe.", "ERP:AGENCY_NOT_FOUND");
 
-            customer.ConsigneeId = request.ConsigneeId.Value;
+            customer.AgencyId = request.AgencyId.Value;
         }
-        else if (request.ClearConsignee)
+        else if (request.ClearAgency)
         {
-            customer.ConsigneeId = null;
+            customer.AgencyId = null;
         }
 
         if (!string.IsNullOrWhiteSpace(request.LegalName))
@@ -76,6 +79,37 @@ public class PatchCustomerHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
 
         if (request.Address is not null)
             customer.Address = request.Address.Trim();
+
+        if (request.ContactName is not null)
+            customer.ContactName = string.IsNullOrWhiteSpace(request.ContactName) ? null : request.ContactName.Trim();
+
+        if (request.ContactEmail is not null)
+            customer.ContactEmail = string.IsNullOrWhiteSpace(request.ContactEmail) ? null : request.ContactEmail.Trim();
+
+        if (request.AttachmentIdsToDelete is { Count: > 0 })
+        {
+            var current = CustomerAttachmentHelper.Deserialize(customer.Attachments);
+            var toDelete = current.Where(a => request.AttachmentIdsToDelete.Contains(a.AttachmentId)).ToList();
+
+            if (toDelete.Count > 0)
+            {
+                await _s3StorageService.DeleteImagesAsync(toDelete.Select(a => a.FileUrl), cancellationToken);
+                current.RemoveAll(a => request.AttachmentIdsToDelete.Contains(a.AttachmentId));
+                customer.Attachments = CustomerAttachmentHelper.Serialize(current);
+            }
+        }
+
+        if (request.NewAttachments is { Count: > 0 })
+        {
+            var current = CustomerAttachmentHelper.Deserialize(customer.Attachments);
+
+            foreach (var input in request.NewAttachments)
+            {
+                current.Add(await CustomerAttachmentHelper.UploadAsync(_s3StorageService, input, access.User.Id, cancellationToken));
+            }
+
+            customer.Attachments = CustomerAttachmentHelper.Serialize(current);
+        }
 
         await _unitOfWork.Customers.UpdateAsync(customer);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
