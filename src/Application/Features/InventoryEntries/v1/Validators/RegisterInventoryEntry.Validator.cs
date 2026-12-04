@@ -16,11 +16,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Valida
                 .NotEqual(Guid.Empty)
                 .WithMessage("El identificador de la entrada de inventario es obligatorio.");
 
-            RuleFor(x => x.InvoiceNumber)
-                .Must(value => !string.IsNullOrWhiteSpace(value))
-                .WithMessage("El número de factura es obligatorio.")
-                .MaximumLength(MaxInvoiceNumberLength)
-                .WithMessage($"El número de factura no puede superar los {MaxInvoiceNumberLength} caracteres.");
+            When(x => !string.IsNullOrWhiteSpace(x.InvoiceNumber), () =>
+            {
+                RuleFor(x => x.InvoiceNumber)
+                    .MaximumLength(MaxInvoiceNumberLength)
+                    .WithMessage($"El número de factura no puede superar los {MaxInvoiceNumberLength} caracteres.");
+            });
 
             When(x => !string.IsNullOrWhiteSpace(x.Observations), () =>
             {

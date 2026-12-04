@@ -42,6 +42,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             var inventoryEntry = await _unitOfWork.InventoryEntries.Entities
                 .Include(entry => entry.Branch)
                 .Include(entry => entry.WorkArea)
+                .Include(entry => entry.InventoryReturn)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(order => order!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.WorkArea)
@@ -106,6 +107,15 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     now);
 
                 await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
+            }
+
+            if (inventoryEntry.InventoryReturn is not null && inventoryEntry.InventoryReturn.DeletedAt == null)
+            {
+                inventoryEntry.InventoryReturn.Status = InventoryReturnStatus.Annulled;
+                inventoryEntry.InventoryReturn.RejectionReason = trimmedReason;
+                inventoryEntry.InventoryReturn.ResolvedByUserId = access.User.Id;
+                inventoryEntry.InventoryReturn.ResolvedAt = now;
+                await _unitOfWork.InventoryReturns.UpdateAsync(inventoryEntry.InventoryReturn);
             }
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
