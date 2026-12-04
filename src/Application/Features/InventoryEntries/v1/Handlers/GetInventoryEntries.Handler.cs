@@ -29,7 +29,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
 
             var inventoryEntriesQuery = _unitOfWork.InventoryEntries.Entities
                 .Include(inventory => inventory.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.WorkArea)
                 .Include(inventory => inventory.Branch)
                 .Include(inventory => inventory.WorkArea)
@@ -103,6 +103,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             if (!string.IsNullOrWhiteSpace(request.EntryCode))
             {
                 var entryCode = request.EntryCode.Trim().ToUpper();
+                
                 inventoryEntriesQuery = inventoryEntriesQuery
                     .Where(inventory =>
                         inventory.Code != null &&

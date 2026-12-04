@@ -124,7 +124,10 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(d => d.Document, o => o.MapFrom(s => s.Document))
                 .ForMember(d => d.DocumentCode, o => o.MapFrom(s => s.DocumentCode))
                 .ForMember(d => d.EntryUnits, o => o.MapFrom(s =>
-                    s.Kardex.MovementType == KardexMovementType.Buys ? s.Kardex.Units : 0m))
+                    s.Kardex.MovementType == KardexMovementType.Buys ||
+                    s.Kardex.MovementType == KardexMovementType.Returns
+                        ? s.Kardex.Units
+                        : 0m))
                 .ForMember(d => d.ExitUnits, o => o.MapFrom(s =>
                     s.Kardex.MovementType == KardexMovementType.Exit ? s.Kardex.Units : 0m))
                 .ForMember(d => d.UnitCost, o => o.MapFrom(s => s.Kardex.UnitCost))

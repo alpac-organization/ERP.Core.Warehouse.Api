@@ -13,6 +13,7 @@ using ERP.Core.Database.Domain.Entities.Shopping;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
+using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Queries;
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos;
@@ -39,55 +40,58 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 .Include(entry => entry.Branch)
                 .Include(entry => entry.WorkArea)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.Supplier)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.Supplier)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.ReviewedByUser)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.ReviewedByUser)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseOrderItems)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseOrderItems)
                         .ThenInclude(orderItem => orderItem.Product)
                             .ThenInclude(product => product.CostCenter)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseOrderItems)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseOrderItems)
                         .ThenInclude(orderItem => orderItem.Product)
                             .ThenInclude(product => product.UnitMeasure)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.WorkArea)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.CostCenter)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.RegistrationUser)
                             .ThenInclude(user => user.Profiles
                                 .Where(profile => profile.CompanyId == profileCompanyId)
                                 .Take(1))
                             .ThenInclude(profile => profile.WorkArea)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.AnnulledByUser)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(purchaseOrder => purchaseOrder.PurchaseRequest)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
                             .ThenInclude(item => item.Product)
                                 .ThenInclude(product => product.CostCenter)
-                .Include(entry => entry.PurchaseOrder.PurchaseRequest)
-                    .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
-                        .ThenInclude(item => item.UnitMeasure)
-                .Include(entry => entry.PurchaseOrder.PurchaseRequest)
-                    .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
-                        .ThenInclude(item => item.Quotations.Where(quotation =>
-                            quotation.IsActive &&
-                            quotation.DeletedAt == null &&
-                            quotation.IsAcceptedForPurchase))
-                            .ThenInclude(quotation => quotation.Supplier)
-                .Include(entry => entry.PurchaseOrder.PurchaseRequest)
-                    .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
-                        .ThenInclude(item => item.Quotations.Where(quotation =>
-                            quotation.IsActive &&
-                            quotation.DeletedAt == null &&
-                            quotation.IsAcceptedForPurchase))
-                            .ThenInclude(quotation => quotation.SupplierProduct);
+                .Include(entry => entry.PurchaseOrder)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
+                        .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
+                            .ThenInclude(item => item.UnitMeasure)
+                .Include(entry => entry.PurchaseOrder)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
+                        .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
+                            .ThenInclude(item => item.Quotations.Where(quotation =>
+                                quotation.IsActive &&
+                                quotation.DeletedAt == null &&
+                                quotation.IsAcceptedForPurchase))
+                                .ThenInclude(quotation => quotation.Supplier)
+                .Include(entry => entry.PurchaseOrder)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
+                        .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
+                            .ThenInclude(item => item.Quotations.Where(quotation =>
+                                quotation.IsActive &&
+                                quotation.DeletedAt == null &&
+                                quotation.IsAcceptedForPurchase))
+                                .ThenInclude(quotation => quotation.SupplierProduct);
 
             var roleType = access.Role?.RoleType;
             var isAdministrator = roleType == RoleType.Administrator;
@@ -189,33 +193,31 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 detail.SupplierName = additionalData.SupplierName ?? detail.SupplierName;
                 detail.ExchangeRateApplied = additionalData.ExchangeRateApplied;
                 detail.ExchangeRateDate = additionalData.ExchangeRateDate;
-                detail.EvidenceImages = (additionalData.EvidenceImages ?? [])
+                detail.EvidenceImages = [.. (additionalData.EvidenceImages ?? [])
                     .Select(image => new InventoryEntryEvidenceImageDto
                     {
                         ImageId = image.ImageId,
                         ImageUrl = image.ImageUrl
-                    })
-                    .ToList();
+                    })];
             }
 
             detail.ProcessedByUserName ??= purchaseOrder?.ReviewedByUser?.Fullname;
 
             if (additionalData?.Items is { Count: > 0 })
             {
-                var missingCostCenterIds = additionalData.Items
+                List<Guid> missingCostCenterIds = [.. additionalData.Items
                     .Where(item => item.CostCenterId.HasValue && string.IsNullOrWhiteSpace(item.CostCenterName))
                     .Select(item => item.CostCenterId!.Value)
-                    .Distinct()
-                    .ToList();
+                    .Distinct()];
 
-                var extraCostCenters = missingCostCenterIds.Count > 0
+                Dictionary<Guid, CostCenter> extraCostCenters = missingCostCenterIds.Count > 0
                     ? await _unitOfWork.CostCenters.Entities
                         .AsNoTracking()
                         .Where(cc => missingCostCenterIds.Contains(cc.Id))
                         .ToDictionaryAsync(cc => cc.Id, cancellationToken)
-                    : new Dictionary<Guid, CostCenter>();
+                    : [];
 
-                detail.Items = additionalData.Items
+                detail.Items = [.. additionalData.Items
                     .Select(item =>
                     {
                         PurchaseOrderItem? orderItem = null;
@@ -230,41 +232,20 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                             orderItem?.Product?.CostCenter,
                             purchaseRequest?.CostCenter);
 
-                        return new InventoryEntryItemDetailDto
-                        {
-                            PurchaseOrderItemId = item.PurchaseOrderItemId,
-                            PurchaseRequestItemId = item.PurchaseRequestItemId,
-                            QuotationId = item.QuotationId,
-                            ProductId = item.ProductId,
-                            ProductName = item.ProductName ?? orderItem?.Product?.ProductName,
-                            ProductCode = item.ProductCode ?? orderItem?.Product?.Code,
-                            Quantity = item.Quantity,
-                            UnitPrice = item.UnitPrice,
-                            Currency = item.OriginalCurrency ?? Currency.NIO,
-                            OriginalUnitPrice = item.OriginalUnitPrice,
-                            ExchangeRateApplied = item.ExchangeRateApplied,
-                            UnitMeasureId = item.UnitMeasureId != Guid.Empty
-                                ? item.UnitMeasureId
-                                : (orderItem?.Product?.UnitMeasureId ?? Guid.Empty),
-                            UnitMeasureName = item.UnitMeasureName ?? orderItem?.Product?.UnitMeasure?.Name,
-                            UnitMeasureSymbol = item.UnitMeasureSymbol ?? orderItem?.Product?.UnitMeasure?.Symbol,
-                            SupplierId = item.SupplierId ?? detail.SupplierId,
-                            SupplierName = item.SupplierName ?? detail.SupplierName,
-                            CostCenterId = costCenterInfo?.CostCenterId,
-                            CostCenterName = costCenterInfo?.CostCenterName,
-                            CostCenterCode = costCenterInfo?.CostCenterCode,
-                            CostCenterInformation = costCenterInfo,
-                        };
-                    })
-                    .ToList();
+                        return item.ToItemDetailDto(
+                            orderItem,
+                            costCenterInfo,
+                            detail.SupplierId,
+                            detail.SupplierName);
+                    })];
             }
             else if (orderItemsById.Count > 0)
             {
-                var kardexCostCenterByProductId = new Dictionary<Guid, CostCenter>();
+                Dictionary<Guid, CostCenter> kardexCostCenterByProductId = [];
 
                 if (inventoryEntry.EntryStatus == EntryStatus.ApprovedEntry)
                 {
-                    var productIds = orderItemsById.Values.Select(i => i.ProductId).Distinct().ToList();
+                    List<Guid> productIds = [.. orderItemsById.Values.Select(i => i.ProductId).Distinct()];
                     var kardexMovements = await _unitOfWork.Kardex.Entities
                         .AsNoTracking()
                         .Include(k => k.CostCenter)
@@ -290,7 +271,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     .GroupBy(quotation => quotation.PurchaseRequestItemId)
                     .ToDictionary(group => group.Key, group => group.First());
 
-                detail.Items = orderItemsById.Values
+                detail.Items = [.. orderItemsById.Values
                     .Select(orderItem =>
                     {
                         Quotation? quotation = null;
@@ -304,44 +285,19 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                             ?? orderItem.Product?.CostCenter
                             ?? purchaseRequest?.CostCenter;
                         var costCenterInfo = MapCostCenter(resolvedCostCenter);
-                        var itemCurrency = quotation?.SupplierProduct?.Currency ?? Currency.NIO;
 
-                        return new InventoryEntryItemDetailDto
-                        {
-                            PurchaseOrderItemId = orderItem.Id,
-                            PurchaseRequestItemId = orderItem.PurchaseRequestItemId,
-                            QuotationId = quotation?.Id,
-                            ProductId = orderItem.ProductId,
-                            ProductName = orderItem.Product?.ProductName,
-                            ProductCode = orderItem.Product?.Code,
-                            Quantity = orderItem.Quantity,
-                            UnitPrice = orderItem.UnitPrice,
-                            Currency = itemCurrency,
-                            OriginalUnitPrice = orderItem.UnitPrice,
-                            UnitMeasureId = orderItem.Product?.UnitMeasureId ?? Guid.Empty,
-                            UnitMeasureName = orderItem.Product?.UnitMeasure?.Name,
-                            UnitMeasureSymbol = orderItem.Product?.UnitMeasure?.Symbol,
-                            SupplierId = quotation?.SupplierId ?? detail.SupplierId,
-                            SupplierName = quotation?.Supplier?.SuppliersLegalName
-                                ?? quotation?.Supplier?.CommercialName
-                                ?? detail.SupplierName,
-                            CostCenterId = costCenterInfo?.CostCenterId,
-                            CostCenterName = costCenterInfo?.CostCenterName,
-                            CostCenterCode = costCenterInfo?.CostCenterCode,
-                            CostCenterInformation = costCenterInfo,
-                        };
-                    })
-                    .ToList();
+                        return orderItem.ToItemDetailDto(
+                            quotation,
+                            costCenterInfo,
+                            detail.SupplierId,
+                            detail.SupplierName);
+                    })];
             }
 
             return detail;
         }
 
-        private static CostCenterInformation? ResolveAdditionalItemCostCenter(
-            PurchaseOrderEntryAdditionalItem item,
-            IReadOnlyDictionary<Guid, CostCenter> extraCostCenters,
-            CostCenter? productCostCenter,
-            CostCenter? requestCostCenter)
+        private static CostCenterInformation? ResolveAdditionalItemCostCenter(PurchaseOrderEntryAdditionalItem item, IReadOnlyDictionary<Guid, CostCenter> extraCostCenters, CostCenter? productCostCenter, CostCenter? requestCostCenter)
         {
             if (item.CostCenterId.HasValue)
             {

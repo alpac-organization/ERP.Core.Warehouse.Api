@@ -45,12 +45,46 @@ public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorM
             .Include(fr => fr.ProductStock)
                 .ThenInclude(ps => ps.Product)
             .Include(fr => fr.UnitMeasure)
+            .Include(fr => fr.InventoryOutput)
             .OrderByDescending(fr => fr.CreatedAt)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
             .ToListAsync(ct);
 
         var fuelRequestsMapped = mapper.Map<List<GetFuelRequestDto>>(fuelRequests);
+
+        var dispatchedOutputs = fuelRequests
+            .Where(fr => fr.InventoryOutput is { DeletedAt: null, Status: InventoryOutputsStatus.Dispatched })
+            .ToList();
+
+        if (dispatchedOutputs.Count > 0)
+        {
+            var outputIds = dispatchedOutputs.Select(fr => fr.InventoryOutput!.Id).ToList();
+            var returnedByOutput = await _unitOfWork.InventoryReturnItems.Entities
+                .AsNoTracking()
+                .Where(i =>
+                    i.DeletedAt == null &&
+                    i.InventoryReturn.DeletedAt == null &&
+                    outputIds.Contains(i.InventoryReturn.InventoryOutputId) &&
+                    i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
+                    i.InventoryReturn.Status != InventoryReturnStatus.Annulled)
+                .GroupBy(i => i.InventoryReturn.InventoryOutputId)
+                .Select(g => new { OutputId = g.Key, Total = g.Sum(x => x.ReturnedQuantity) })
+                .ToDictionaryAsync(x => x.OutputId, x => x.Total, ct);
+
+            var isAdmin = access.Role?.RoleType == RoleType.Administrator;
+            var entityById = fuelRequests.ToDictionary(fr => fr.Id);
+
+            foreach (var dto in fuelRequestsMapped)
+            {
+                if (!entityById.TryGetValue(dto.FuelRequestId, out var fr)) continue;
+                if (fr.InventoryOutput is not { DeletedAt: null, Status: InventoryOutputsStatus.Dispatched }) continue;
+                if (!isAdmin && fr.RequestedByUserId != request.UserId) continue;
+
+                var totalReturned = returnedByOutput.GetValueOrDefault(fr.InventoryOutput.Id, 0m);
+                dto.CanGenerateReturn = fr.RequestedQuantity > totalReturned;
+            }
+        }
 
         return new PagedResponse<GetFuelRequestDto>(
             fuelRequestsMapped,

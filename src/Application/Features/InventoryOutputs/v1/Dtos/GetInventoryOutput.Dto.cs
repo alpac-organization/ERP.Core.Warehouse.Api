@@ -14,4 +14,9 @@ public class GetInventoryOutputDto
     public string? WorkAreaName { get; set; }
     public string? CostCenterName { get; set; }
     public DateTime? RequestDate { get; set; }
+    public DateTime? DispatchedAt { get; set; }
+    public DateTime? LastReturnedAt { get; set; }
+    public decimal TotalDispatchedQuantity { get; set; }
+    public decimal TotalReturnedQuantity { get; set; }
+    public decimal TotalUsedQuantity { get; set; }
 }

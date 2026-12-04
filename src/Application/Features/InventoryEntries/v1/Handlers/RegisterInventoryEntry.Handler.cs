@@ -78,13 +78,22 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             var inventoryEntry = await _unitOfWork.InventoryEntries.Entities
                 .Include(entry => entry.Branch)
                 .Include(entry => entry.WorkArea)
+                .Include(entry => entry.InventoryReturn)
+                    .ThenInclude(ret => ret!.CostCenter)
+                .Include(entry => entry.InventoryReturn)
+                    .ThenInclude(ret => ret!.Items)
+                        .ThenInclude(item => item.UnitMeasure)
+                .Include(entry => entry.InventoryReturn)
+                    .ThenInclude(ret => ret!.Items)
+                        .ThenInclude(item => item.ProductStock)
+                            .ThenInclude(ps => ps.Product)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(order => order.Supplier)
+                    .ThenInclude(order => order!.Supplier)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(order => order.PurchaseRequest)
+                    .ThenInclude(order => order!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.CostCenter)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(order => order.PurchaseRequest)
+                    .ThenInclude(order => order!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
                             .ThenInclude(requestItem => requestItem.Quotations.Where(q =>
                                 q.IsActive &&
@@ -92,15 +101,15 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                                 q.IsAcceptedForPurchase))
                                 .ThenInclude(quotation => quotation.SupplierProduct)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(order => order.PurchaseOrderItems)
+                    .ThenInclude(order => order!.PurchaseOrderItems)
                         .ThenInclude(item => item.Product)
                             .ThenInclude(product => product.CostCenter)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(order => order.PurchaseOrderItems)
+                    .ThenInclude(order => order!.PurchaseOrderItems)
                         .ThenInclude(item => item.Product)
                             .ThenInclude(product => product.UnitMeasure)
                 .Include(entry => entry.PurchaseOrder)
-                    .ThenInclude(order => order.PurchaseOrderItems)
+                    .ThenInclude(order => order!.PurchaseOrderItems)
                         .ThenInclude(item => item.Product)
                             .ThenInclude(product => product.SupplierProducts.Where(sp =>
                                 sp.IsActive &&
@@ -133,7 +142,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     "ERP:INVALID_BRANCH_ACCESS");
             }
 
-            if (!isAdministrator && !isManager)
+            if (!isAdministrator && !isManager && inventoryEntry.EntryType != EntryType.Return)
             {
                 var effectiveAreaId = inventoryEntry.PurchaseOrder?.PurchaseRequest?.AreaId
                     ?? inventoryEntry.WorkAreaId;
@@ -151,6 +160,18 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 return _errorManager.ThrowBadRequest<InventoryEntryDto>(
                     "La entrada de inventario ya fue procesada.",
                     "ERP:INVENTORY_ENTRY_ALREADY_PROCESSED");
+            }
+
+            if (inventoryEntry.EntryType == EntryType.Return)
+            {
+                return await RegisterReturnInventoryEntryAsync(inventoryEntry, request, cancellationToken);
+            }
+
+            if (string.IsNullOrWhiteSpace(request.InvoiceNumber))
+            {
+                return _errorManager.ThrowBadRequest<InventoryEntryDto>(
+                    "El número de factura es obligatorio.",
+                    "ERP:INVOICE_NUMBER_REQUIRED");
             }
 
             var purchaseOrder = inventoryEntry.PurchaseOrder;
@@ -492,6 +513,176 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             inventoryEntry.AdditionalData = JsonSerializer.Serialize(additionalData, JsonManager.SnakeCaseOptions);
             inventoryEntry.EntryStatus = EntryStatus.ApprovedEntry;
 
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return mapper.Map<InventoryEntryDto>(inventoryEntry);
+        }
+
+        private async Task<InventoryEntryDto> RegisterReturnInventoryEntryAsync(
+            InventoryEntry inventoryEntry,
+            RegisterInventoryEntryCommand request,
+            CancellationToken cancellationToken)
+        {
+            var inventoryReturn = inventoryEntry.InventoryReturn;
+            if (inventoryReturn is null || inventoryReturn.DeletedAt != null)
+            {
+                return _errorManager.ThrowBadRequest<InventoryEntryDto>(
+                    "La entrada de devolución no tiene una devolución asociada válida.",
+                    "ERP:INVENTORY_RETURN_NOT_FOUND");
+            }
+
+            var activeItems = inventoryReturn.Items
+                .Where(item => item.DeletedAt == null && item.ReturnedQuantity > 0)
+                .ToList();
+
+            if (activeItems.Count == 0)
+            {
+                return _errorManager.ThrowBadRequest<InventoryEntryDto>(
+                    "La devolución asociada no tiene ítems activos para registrar la entrada.",
+                    "ERP:INVENTORY_ENTRY_WITHOUT_ITEMS");
+            }
+
+            var evidenceImages = new List<EntryEvidenceImage>(request.EvidenceImagesBase64.Count);
+            foreach (var image in request.EvidenceImagesBase64.Where(img => !string.IsNullOrWhiteSpace(img)))
+            {
+                var imageUrl = await s3StorageService.UploadImageAsync(
+                    "Warehouse",
+                    "InventoryEntries",
+                    image,
+                    cancellationToken);
+
+                evidenceImages.Add(new EntryEvidenceImage
+                {
+                    ImageId = Guid.NewGuid(),
+                    ImageUrl = imageUrl
+                });
+            }
+
+            var nowUtc = DateTime.UtcNow;
+            var localNow = NicaraguaTime.Now();
+            var additionalItems = new List<PurchaseOrderEntryAdditionalItem>(activeItems.Count);
+
+            foreach (var item in activeItems)
+            {
+                var stock = item.ProductStock;
+                if (stock is null) continue;
+
+                var previousUnits = stock.AvailableQuantity;
+                var previousCost = stock.WeightedAverageCost;
+                var returnQty = item.ReturnedQuantity;
+
+                var latestKardex = await _unitOfWork.Kardex.Entities
+                    .AsNoTracking()
+                    .Where(k =>
+                        k.DeletedAt == null &&
+                        k.ProductId == stock.ProductId &&
+                        k.CostCenterId == inventoryReturn.CostCenterId)
+                    .OrderByDescending(k => k.CreatedAt)
+                    .ThenByDescending(k => k.TransactionDate)
+                    .ThenByDescending(k => k.TransactionTime)
+                    .Select(k => new { k.AverageCost, k.UnitCost })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                var unitCost = latestKardex is { AverageCost: > 0m }
+                    ? latestKardex.AverageCost
+                    : latestKardex is { UnitCost: > 0m }
+                        ? latestKardex.UnitCost
+                        : (previousCost > 0m ? previousCost : item.UnitCost);
+
+                item.UnitCost = unitCost;
+
+                var newTotalUnits = previousUnits + returnQty;
+                // Una devolución reingresa al último costo promedio vigente y no altera el costo promedio.
+                var newAverageCost = unitCost;
+
+                var returnInputTotal = Math.Round(returnQty * unitCost, 2, MidpointRounding.AwayFromZero);
+                var returnKardexTotal = Math.Round(newTotalUnits * newAverageCost, 2, MidpointRounding.AwayFromZero);
+
+                var kardex = new Kardex
+                {
+                    Id = Guid.NewGuid(),
+                    KardexType = KardexType.Operational,
+                    ReferenceType = ReferenceType.None,
+                    MovementType = KardexMovementType.Returns,
+                    Units = returnQty,
+                    UnitCost = unitCost,
+                    TotalInput = returnInputTotal,
+                    TotalOutput = 0m,
+                    TotalUnits = newTotalUnits,
+                    AverageCost = newAverageCost,
+                    TotalKardex = returnKardexTotal,
+                    TransactionDate = DateOnly.FromDateTime(localNow),
+                    TransactionTime = TimeOnly.FromDateTime(localNow),
+                    ProductId = stock.ProductId,
+                    MovementByUserId = request.UserId,
+                    WorkAreaId = inventoryReturn.WorkAreaId,
+                    CostCenterId = inventoryReturn.CostCenterId,
+                    InventoryEntryId = inventoryEntry.Id,
+                    InventoryOutputId = inventoryReturn.InventoryOutputId
+                };
+
+                await _unitOfWork.Kardex.RegisterKardexMovement(kardex);
+
+                stock.AvailableQuantity = newTotalUnits;
+                stock.WeightedAverageCost = newAverageCost;
+
+                if (stock.AvailableQuantity <= 0)
+                    stock.Status = ProductStockStatus.Empty;
+                else if (stock.AvailableQuantity <= stock.MinimumStock)
+                    stock.Status = ProductStockStatus.LowBalance;
+                else
+                    stock.Status = ProductStockStatus.Stable;
+
+                await _unitOfWork.ProductStocks.UpdateAsync(stock);
+
+                additionalItems.Add(new PurchaseOrderEntryAdditionalItem
+                {
+                    ProductId = stock.ProductId,
+                    ProductName = stock.Product?.ProductName,
+                    ProductCode = stock.Product?.Code,
+                    Quantity = returnQty,
+                    UnitPrice = unitCost,
+                    OriginalCurrency = Currency.NIO,
+                    OriginalUnitPrice = Math.Round(unitCost, 2, MidpointRounding.AwayFromZero),
+                    UnitMeasureId = item.UnitMeasureId,
+                    UnitMeasureName = item.UnitMeasure?.Name,
+                    UnitMeasureSymbol = item.UnitMeasure?.Symbol,
+                    CostCenterId = inventoryReturn.CostCenterId,
+                    CostCenterName = inventoryReturn.CostCenter?.CostCenterName,
+                    CostCenterCode = inventoryReturn.CostCenter?.CostCenterCode,
+                    CostCenterDescription = inventoryReturn.CostCenter?.Description,
+                    CostCenterCoilCode = inventoryReturn.CostCenter?.CoilCode
+                });
+            }
+
+            var additionalData = DeserializeAdditionalData(inventoryEntry.AdditionalData);
+            if (evidenceImages.Count > 0)
+            {
+                additionalData.EvidenceImages.AddRange(evidenceImages);
+            }
+            additionalData.Items = additionalItems;
+
+            inventoryEntry.Observations = string.IsNullOrWhiteSpace(request.Observations)
+                ? inventoryEntry.Observations
+                : request.Observations.Trim();
+            inventoryEntry.InvoiceNumber = string.IsNullOrWhiteSpace(request.InvoiceNumber)
+                ? null
+                : request.InvoiceNumber.Trim();
+            inventoryEntry.InvoiceDate = request.InvoiceDate;
+            inventoryEntry.AdditionalData = JsonSerializer.Serialize(additionalData, JsonManager.SnakeCaseOptions);
+            inventoryEntry.EntryStatus = EntryStatus.ApprovedEntry;
+
+            inventoryReturn.Status = InventoryReturnStatus.Completed;
+            inventoryReturn.ResolutionType ??= InventoryReturnResolutionType.ReturnToStock;
+            inventoryReturn.ResolutionNotes = string.IsNullOrWhiteSpace(request.Observations)
+                ? inventoryReturn.ResolutionNotes
+                : request.Observations.Trim();
+            inventoryReturn.ReceivedByUserId ??= request.UserId;
+            inventoryReturn.ReceivedAt ??= nowUtc;
+            inventoryReturn.ResolvedByUserId = request.UserId;
+            inventoryReturn.ResolvedAt = nowUtc;
+
+            await _unitOfWork.InventoryReturns.UpdateAsync(inventoryReturn);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return mapper.Map<InventoryEntryDto>(inventoryEntry);

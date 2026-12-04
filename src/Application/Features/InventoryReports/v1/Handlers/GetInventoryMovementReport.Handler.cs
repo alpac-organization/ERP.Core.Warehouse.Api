@@ -138,6 +138,8 @@ public class GetInventoryMovementReportHandler(IUnitOfWork unitOfWork, IErrorMan
             .Include(k => k.InventoryEntry)
                 .ThenInclude(e => e!.PurchaseOrder)
                     .ThenInclude(po => po!.Supplier)
+            .Include(k => k.InventoryEntry)
+                .ThenInclude(e => e!.InventoryReturn)
             .Include(k => k.InventoryOutput)
                 .ThenInclude(o => o!.SupplyRequest)
                     .ThenInclude(s => s!.OperationalOrder)
@@ -145,9 +147,13 @@ public class GetInventoryMovementReportHandler(IUnitOfWork unitOfWork, IErrorMan
                 .ThenInclude(o => o!.FuelRequest)
             .Where(k => k.DeletedAt == null)
             .Where(k => k.TransactionDate >= from && k.TransactionDate <= to)
-            .Where(k => k.MovementType == KardexMovementType.Buys || k.MovementType == KardexMovementType.Exit)
             .Where(k =>
-                (k.MovementType == KardexMovementType.Buys && k.CostCenter.BranchId == branchId) ||
+                k.MovementType == KardexMovementType.Buys ||
+                k.MovementType == KardexMovementType.Returns ||
+                k.MovementType == KardexMovementType.Exit)
+            .Where(k =>
+                ((k.MovementType == KardexMovementType.Buys || k.MovementType == KardexMovementType.Returns) &&
+                 k.CostCenter.BranchId == branchId) ||
                 (k.MovementType == KardexMovementType.Exit && k.InventoryOutput != null && k.InventoryOutput.BranchId == branchId))
             .Where(k =>
                 k.MovementType != KardexMovementType.Exit ||
@@ -230,7 +236,7 @@ public class GetInventoryMovementReportHandler(IUnitOfWork unitOfWork, IErrorMan
         CancellationToken ct)
     {
         var entryMovements = movements
-            .Where(k => k.MovementType == KardexMovementType.Buys)
+            .Where(k => k.MovementType == KardexMovementType.Buys || k.MovementType == KardexMovementType.Returns)
             .ToList();
 
         if (entryMovements.Count == 0)

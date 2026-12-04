@@ -439,6 +439,7 @@ public static class KardexExcelComposer
             var r = firstDataRow + idx;
             var mov = movementRows[idx];
             var isEntry = mov.EntryUnits > 0m;
+            var isReturn = string.Equals(mov.MovementType, "Devolución", StringComparison.OrdinalIgnoreCase);
             var docLabel = FormatDocumentTag(mov.Document, mov.DocumentCode);
 
             string? unitCostFormula = null;
@@ -449,13 +450,22 @@ public static class KardexExcelComposer
                 else if (idx > 0)
                     unitCostFormula = $"+K{r - 1}";
             }
+            else if (isReturn)
+            {
+                if (idx == 0 && initialUnits > 0m && initialAvgCost > 0m)
+                    unitCostFormula = "+L8";
+                else if (idx > 0 && movementRows[idx - 1].AverageCost > 0m)
+                    unitCostFormula = $"+K{r - 1}";
+            }
 
             var totalEntryFormula = $"+ROUND(E{r}*G{r},2)";
             var totalExitFormula = $"+ROUND(F{r}*G{r},2)";
             var balanceUnitsFormula = idx == 0
                 ? $"+I8+E{r}-F{r}"
                 : $"+J{r - 1}+E{r}-F{r}";
-            var avgCostFormula = $"IF(J{r}=0,0,L{r}/J{r})";
+            var avgCostFormula = isReturn
+                ? $"+G{r}"
+                : $"IF(J{r}=0,0,L{r}/J{r})";
             var kardexBalanceFormula = idx == 0
                 ? $"+E8+H{r}-I{r}"
                 : $"+L{r - 1}+H{r}-I{r}";
@@ -735,7 +745,7 @@ public static class KardexExcelComposer
         };
 
         if (prefix is null)
-            return null;
+            return string.IsNullOrWhiteSpace(documentCode) ? null : documentCode.Trim();
 
         return string.IsNullOrWhiteSpace(documentCode)
             ? prefix
