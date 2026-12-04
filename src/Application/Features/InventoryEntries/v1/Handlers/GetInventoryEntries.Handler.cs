@@ -103,6 +103,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             if (!string.IsNullOrWhiteSpace(request.EntryCode))
             {
                 var entryCode = request.EntryCode.Trim().ToUpper();
+                
                 inventoryEntriesQuery = inventoryEntriesQuery
                     .Where(inventory =>
                         inventory.Code != null &&

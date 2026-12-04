@@ -165,19 +165,33 @@ public class CreateInventoryReturnHandler(
 
         var returnId = Guid.NewGuid();
         var warehouseId = output.SupplyRequest?.WarehouseId ?? output.FuelRequest?.WarehouseId;
+        var branchCode = (output.Branch?.BranchCode ?? string.Empty).Trim().ToUpperInvariant();
+        var prefix = string.IsNullOrWhiteSpace(branchCode) ? "DEV-" : $"{branchCode}-DEV-";
 
         await _unitOfWork.ExecuteWithUniqueCodeRetryAsync(async token =>
         {
-            var year = DateTime.UtcNow.Year;
-            var prefix = $"DEV-{year}-";
-            var count = await _unitOfWork.InventoryReturns.Entities
+            var existingCodes = await _unitOfWork.InventoryReturns.Entities
                 .AsNoTracking()
-                .CountAsync(r => r.Code.StartsWith(prefix), token);
+                .IgnoreQueryFilters()
+                .Where(r => r.BranchId == output.BranchId && r.Code.StartsWith(prefix))
+                .Select(r => r.Code)
+                .ToListAsync(token);
+
+            var maxSequence = 0;
+            foreach (var existingCode in existingCodes)
+            {
+                if (existingCode.Length > prefix.Length &&
+                    int.TryParse(existingCode[prefix.Length..], out var seq) &&
+                    seq > maxSequence)
+                {
+                    maxSequence = seq;
+                }
+            }
 
             var entity = new InventoryReturn
             {
                 Id = returnId,
-                Code = $"{prefix}{(count + 1):D4}",
+                Code = $"{prefix}{(maxSequence + 1):D3}",
                 Reason = request.Reason,
                 Status = InventoryReturnStatus.PendingApproval,
                 Observations = request.Observations?.Trim(),
