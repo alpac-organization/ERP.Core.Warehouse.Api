@@ -284,10 +284,12 @@ public class GetKardexReportHandler(
         var runningUnits = initialUnits;
         var runningKardex = initialKardex;
         var runningAvgCost = initialAvgCost;
+        var lastNonZeroAvgCost = initialAvgCost;
 
         foreach (var movement in movements)
         {
             var isEntry = IsEntryMovement(movement.MovementType);
+            var isReturn = movement.MovementType == KardexMovementType.Returns;
             var units = RoundUnits(movement.Units);
             decimal unitCost;
             decimal totalInput;
@@ -295,7 +297,13 @@ public class GetKardexReportHandler(
 
             if (isEntry)
             {
-                unitCost = movement.UnitCost;
+                unitCost = isReturn
+                    ? (runningAvgCost > 0m
+                        ? runningAvgCost
+                        : lastNonZeroAvgCost > 0m
+                            ? lastNonZeroAvgCost
+                            : movement.UnitCost)
+                    : movement.UnitCost;
                 totalInput = Round(units * unitCost);
                 totalOutput = 0m;
                 runningUnits = RoundUnits(runningUnits + units);
@@ -311,6 +319,10 @@ public class GetKardexReportHandler(
             }
 
             runningAvgCost = runningUnits > 0m ? runningKardex / runningUnits : 0m;
+            if (runningAvgCost > 0m)
+            {
+                lastNonZeroAvgCost = runningAvgCost;
+            }
 
             var resolvedReference = ResolveReferenceType(movement);
 

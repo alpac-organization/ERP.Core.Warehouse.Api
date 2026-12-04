@@ -439,6 +439,7 @@ public static class KardexExcelComposer
             var r = firstDataRow + idx;
             var mov = movementRows[idx];
             var isEntry = mov.EntryUnits > 0m;
+            var isReturn = string.Equals(mov.MovementType, "Devolución", StringComparison.OrdinalIgnoreCase);
             var docLabel = FormatDocumentTag(mov.Document, mov.DocumentCode);
 
             string? unitCostFormula = null;
@@ -447,6 +448,13 @@ public static class KardexExcelComposer
                 if (idx == 0 && initialUnits > 0m)
                     unitCostFormula = "+L8";
                 else if (idx > 0)
+                    unitCostFormula = $"+K{r - 1}";
+            }
+            else if (isReturn)
+            {
+                if (idx == 0 && initialUnits > 0m && initialAvgCost > 0m)
+                    unitCostFormula = "+L8";
+                else if (idx > 0 && movementRows[idx - 1].AverageCost > 0m)
                     unitCostFormula = $"+K{r - 1}";
             }
 

@@ -570,7 +570,26 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 var previousUnits = stock.AvailableQuantity;
                 var previousCost = stock.WeightedAverageCost;
                 var returnQty = item.ReturnedQuantity;
-                var unitCost = item.UnitCost > 0 ? item.UnitCost : previousCost;
+
+                var latestKardex = await _unitOfWork.Kardex.Entities
+                    .AsNoTracking()
+                    .Where(k =>
+                        k.DeletedAt == null &&
+                        k.ProductId == stock.ProductId &&
+                        k.CostCenterId == inventoryReturn.CostCenterId)
+                    .OrderByDescending(k => k.CreatedAt)
+                    .ThenByDescending(k => k.TransactionDate)
+                    .ThenByDescending(k => k.TransactionTime)
+                    .Select(k => new { k.AverageCost, k.UnitCost })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                var unitCost = latestKardex is { AverageCost: > 0m }
+                    ? latestKardex.AverageCost
+                    : latestKardex is { UnitCost: > 0m }
+                        ? latestKardex.UnitCost
+                        : (previousCost > 0m ? previousCost : item.UnitCost);
+
+                item.UnitCost = unitCost;
 
                 var newTotalUnits = previousUnits + returnQty;
                 var newAverageCost = newTotalUnits > 0

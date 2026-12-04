@@ -91,6 +91,28 @@ public class ReviewInventoryReturnHandler(
                     "Ocurrió un error al generar el código para la entrada de inventario.",
                     "ERP:01");
 
+            var productIds = activeItems
+                .Where(i => i.ProductStock is not null)
+                .Select(i => i.ProductStock!.ProductId)
+                .Distinct()
+                .ToList();
+
+            var latestKardexRows = await _unitOfWork.Kardex.Entities
+                .AsNoTracking()
+                .Where(k =>
+                    k.DeletedAt == null &&
+                    k.CostCenterId == entity.CostCenterId &&
+                    productIds.Contains(k.ProductId))
+                .OrderByDescending(k => k.CreatedAt)
+                .ThenByDescending(k => k.TransactionDate)
+                .ThenByDescending(k => k.TransactionTime)
+                .Select(k => new { k.ProductId, k.AverageCost, k.UnitCost })
+                .ToListAsync(ct);
+
+            var latestKardexByProduct = latestKardexRows
+                .GroupBy(k => k.ProductId)
+                .ToDictionary(g => g.Key, g => g.First());
+
             var entryAdditionalData = new PurchaseOrderEntryAdditionalData
             {
                 PurchaseOrderId = entity.PurchaseOrderId,
@@ -100,7 +122,14 @@ public class ReviewInventoryReturnHandler(
                 Items = [.. activeItems.Select(item =>
                 {
                     var stock = item.ProductStock;
-                    var unitCost = item.UnitCost > 0 ? item.UnitCost : (stock?.WeightedAverageCost ?? 0m);
+                    var latest = stock is not null && latestKardexByProduct.TryGetValue(stock.ProductId, out var found)
+                        ? found
+                        : null;
+                    var unitCost = latest is { AverageCost: > 0m }
+                        ? latest.AverageCost
+                        : latest is { UnitCost: > 0m }
+                            ? latest.UnitCost
+                            : (stock?.WeightedAverageCost > 0m ? stock.WeightedAverageCost : item.UnitCost);
 
                     return new PurchaseOrderEntryAdditionalItem
                     {
