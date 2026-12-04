@@ -463,7 +463,9 @@ public static class KardexExcelComposer
             var balanceUnitsFormula = idx == 0
                 ? $"+I8+E{r}-F{r}"
                 : $"+J{r - 1}+E{r}-F{r}";
-            var avgCostFormula = $"IF(J{r}=0,0,L{r}/J{r})";
+            var avgCostFormula = isReturn
+                ? $"+G{r}"
+                : $"IF(J{r}=0,0,L{r}/J{r})";
             var kardexBalanceFormula = idx == 0
                 ? $"+E8+H{r}-I{r}"
                 : $"+L{r - 1}+H{r}-I{r}";
