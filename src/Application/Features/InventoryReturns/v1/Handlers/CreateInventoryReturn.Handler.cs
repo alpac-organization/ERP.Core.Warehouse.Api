@@ -60,6 +60,13 @@ public class CreateInventoryReturnHandler(
                 "Solo se pueden registrar devoluciones de salidas despachadas.",
                 "ERP:INVENTORY_OUTPUT_NOT_DISPATCHED");
 
+        var originalRequesterId = output.SupplyRequest?.RequestedByUserId ?? output.FuelRequest?.RequestedByUserId;
+        var isAdministrator = access.Role?.RoleType == RoleType.Administrator;
+        if (!isAdministrator && originalRequesterId != request.UserId)
+            return _errorManager.ThrowUnauthorized<Guid>(
+                "Solo el usuario que solicitó la salida puede generar la devolución.",
+                "ERP:INVENTORY_RETURN_ONLY_REQUESTER");
+
         var dispatchedByStock = new Dictionary<Guid, (decimal Quantity, ProductStock Stock)>();
         if (output.SupplyRequest is not null)
         {

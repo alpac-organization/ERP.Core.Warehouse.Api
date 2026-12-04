@@ -2,6 +2,7 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -30,6 +31,7 @@ public class GetFuelRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManager 
                 .ThenInclude(ps => ps.Product)
             .Include(fr => fr.UnitMeasure)
             .Include(fr => fr.Customer)
+            .Include(fr => fr.InventoryOutput)
             .Where(fr => fr.Id == request.FuelRequestId && fr.DeletedAt == null)
             .FirstOrDefaultAsync(ct);
 
@@ -59,6 +61,42 @@ public class GetFuelRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManager 
 
         fuelRequestMapped.PreviousMileage = previousMileage;
         fuelRequestMapped.PreviousEngineHours = previousEngineHours;
+
+        var output = fuelRequestDetail.InventoryOutput;
+        if (output is not null && output.DeletedAt == null)
+        {
+            fuelRequestMapped.InventoryOutputId = output.Id;
+            fuelRequestMapped.InventoryOutputCode = output.Code;
+            fuelRequestMapped.InventoryOutputStatus = output.Status;
+            fuelRequestMapped.DispatchedAt = output.DispatchedAt;
+
+            var returnedQty = await _unitOfWork.InventoryReturnItems.Entities
+                .AsNoTracking()
+                .Where(i =>
+                    i.DeletedAt == null &&
+                    i.ProductStockId == fuelRequestDetail.ProductStockId &&
+                    i.InventoryReturn.DeletedAt == null &&
+                    i.InventoryReturn.InventoryOutputId == output.Id &&
+                    i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
+                    i.InventoryReturn.Status != InventoryReturnStatus.Annulled)
+                .SumAsync(i => (decimal?)i.ReturnedQuantity, ct) ?? 0m;
+
+            fuelRequestMapped.ReturnedQuantity = returnedQty;
+            fuelRequestMapped.RemainingReturnableQuantity = Math.Max(0m, fuelRequestDetail.RequestedQuantity - returnedQty);
+
+            var isRequesterOrAdmin =
+                fuelRequestDetail.RequestedByUserId == request.UserId ||
+                access.Role?.RoleType == RoleType.Administrator;
+
+            fuelRequestMapped.CanGenerateReturn =
+                output.Status == InventoryOutputsStatus.Dispatched &&
+                isRequesterOrAdmin &&
+                fuelRequestMapped.RemainingReturnableQuantity > 0;
+        }
+        else
+        {
+            fuelRequestMapped.RemainingReturnableQuantity = fuelRequestDetail.RequestedQuantity;
+        }
 
         return fuelRequestMapped;
     }

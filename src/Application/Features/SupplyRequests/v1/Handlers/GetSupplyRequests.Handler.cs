@@ -44,12 +44,50 @@ public class GetSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager erro
             .Include(sr => sr.OperationalOrder)
             .Include(sr => sr.WorkArea)
             .Include(sr => sr.Warehouse)
+            .Include(sr => sr.InventoryOutput)
             .OrderByDescending(sr => sr.CreatedAt)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
             .ToListAsync(ct);
 
         var supplyRequestsMapped = mapper.Map<List<GetSupplyRequestDto>>(supplyRequests);
+
+        var dispatchedOutputs = supplyRequests
+            .Where(sr => sr.InventoryOutput is { DeletedAt: null, Status: InventoryOutputsStatus.Dispatched })
+            .ToList();
+
+        if (dispatchedOutputs.Count > 0)
+        {
+            var outputIds = dispatchedOutputs.Select(sr => sr.InventoryOutput!.Id).ToList();
+            var returnedByOutput = await _unitOfWork.InventoryReturnItems.Entities
+                .AsNoTracking()
+                .Where(i =>
+                    i.DeletedAt == null &&
+                    i.InventoryReturn.DeletedAt == null &&
+                    outputIds.Contains(i.InventoryReturn.InventoryOutputId) &&
+                    i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
+                    i.InventoryReturn.Status != InventoryReturnStatus.Annulled)
+                .GroupBy(i => i.InventoryReturn.InventoryOutputId)
+                .Select(g => new { OutputId = g.Key, Total = g.Sum(x => x.ReturnedQuantity) })
+                .ToDictionaryAsync(x => x.OutputId, x => x.Total, ct);
+
+            var isAdmin = access.Role?.RoleType == RoleType.Administrator;
+            var entityById = supplyRequests.ToDictionary(sr => sr.Id);
+
+            foreach (var dto in supplyRequestsMapped)
+            {
+                if (!entityById.TryGetValue(dto.SupplyRequestId, out var sr)) continue;
+                if (sr.InventoryOutput is not { DeletedAt: null, Status: InventoryOutputsStatus.Dispatched }) continue;
+                if (!isAdmin && sr.RequestedByUserId != request.UserId) continue;
+
+                var totalDispatched = sr.SupplyRequestItems
+                    .Where(i => i.IsActive && i.DeletedAt == null)
+                    .Sum(i => i.Amount);
+                var totalReturned = returnedByOutput.GetValueOrDefault(sr.InventoryOutput.Id, 0m);
+
+                dto.CanGenerateReturn = totalDispatched > totalReturned;
+            }
+        }
 
         return new PagedResponse<GetSupplyRequestDto>(
             supplyRequestsMapped,

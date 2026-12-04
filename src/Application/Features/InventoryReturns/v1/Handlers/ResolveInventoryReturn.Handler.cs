@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,13 +7,18 @@ using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Inventory;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
+using ERP.Core.Database.Application.Commons.Interfaces.Services;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Application.Features.InventoryReturns.v1.Commands;
+using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReturns.v1.Handlers;
 
-public class ResolveInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager errorManager)
+public class ResolveInventoryReturnHandler(
+    IUnitOfWork unitOfWork,
+    IErrorManager errorManager,
+    ICodeGenerator codeGenerator)
     : BaseValidatorHandler<ResolveInventoryReturnCommand, Unit>(unitOfWork, errorManager)
 {
     public override async Task<Unit> Handle(ResolveInventoryReturnCommand request, CancellationToken ct)
@@ -27,6 +33,10 @@ public class ResolveInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager
 
         var entity = await _unitOfWork.InventoryReturns.Entities
             .Include(r => r.Branch)
+            .Include(r => r.CostCenter)
+            .Include(r => r.ApprovedByUser)
+            .Include(r => r.Items)
+                .ThenInclude(i => i.UnitMeasure)
             .Include(r => r.Items)
                 .ThenInclude(i => i.ProductStock)
                     .ThenInclude(ps => ps.Product)
@@ -45,6 +55,24 @@ public class ResolveInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager
                 "La devolución debe estar recibida en bodega (En tránsito o En reclamo) para resolverse.",
                 "ERP:INVENTORY_RETURN_INVALID_STATUS");
 
+        if (request.RejectEntry)
+        {
+            if (string.IsNullOrWhiteSpace(request.RejectionReason))
+                return _errorManager.ThrowBadRequest<Unit>(
+                    "Debe indicar el motivo del rechazo de entrada en inventario.",
+                    "ERP:INVENTORY_RETURN_REJECTION_REASON_REQUIRED");
+
+            entity.Status = InventoryReturnStatus.Rejected;
+            entity.RejectionReason = request.RejectionReason.Trim();
+            entity.ResolvedByUserId = request.UserId;
+            entity.ResolvedAt = DateTime.UtcNow;
+
+            await _unitOfWork.InventoryReturns.UpdateAsync(entity);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            return Unit.Value;
+        }
+
         if (request.ResolutionType == InventoryReturnResolutionType.SupplierCreditNoteOrCash &&
             string.IsNullOrWhiteSpace(request.CreditNoteOrReceiptNumber))
             return _errorManager.ThrowBadRequest<Unit>(
@@ -60,16 +88,33 @@ public class ResolveInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager
                 "La devolución no tiene ítems activos para procesar.",
                 "ERP:INVENTORY_RETURN_NO_ITEMS");
 
+        var branchCode = (entity.Branch?.BranchCode ?? string.Empty).ToUpperInvariant();
+        var (isCodeGenerated, generatedEntryCode) =
+            await codeGenerator.GenerateCodeToInventoryPendingInputs(branchCode, ct);
+
+        if (!isCodeGenerated || string.IsNullOrWhiteSpace(generatedEntryCode))
+            return _errorManager.ThrowBadRequest<Unit>(
+                "Ocurrió un error al generar el código para la entrada de inventario.",
+                "ERP:01");
+
         var restoresAvailableStock = request.ResolutionType is
             InventoryReturnResolutionType.ReturnToStock or
             InventoryReturnResolutionType.SupplierPhysicalReplacement;
 
-        // Siempre se registra la entrada al inventario procedente de la devolución de lo despachado.
-        var entryCode = $"ENT-DEV-{entity.Code}";
+        var entryAdditionalData = new PurchaseOrderEntryAdditionalData
+        {
+            PurchaseOrderId = entity.PurchaseOrderId,
+            ProcessedByUserId = entity.ApprovedByUserId ?? request.UserId,
+            ProcessedByUserName = entity.ApprovedByUser?.Fullname ?? access.User.Fullname,
+            EvidenceImages = ExtractEvidenceImages(entity.AdditionalData),
+            Items = []
+        };
+
+        // Siempre se registra la entrada al inventario con el código estándar de entradas y sus ítems.
         var inventoryEntry = new InventoryEntry
         {
             Id = Guid.NewGuid(),
-            Code = entryCode,
+            Code = generatedEntryCode.ToUpperInvariant(),
             Observations = string.IsNullOrWhiteSpace(request.ResolutionNotes)
                 ? $"Entrada por devolución {entity.Code}"
                 : $"Entrada por devolución {entity.Code} - {request.ResolutionNotes.Trim()}",
@@ -81,8 +126,6 @@ public class ResolveInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager
             InventoryReturnId = entity.Id
         };
 
-        await _unitOfWork.InventoryEntries.RegisterInventoryEntry(inventoryEntry);
-
         foreach (var item in activeItems)
         {
             var stock = item.ProductStock;
@@ -92,6 +135,25 @@ public class ResolveInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager
             var previousCost = stock.WeightedAverageCost;
             var returnQty = item.ReturnedQuantity;
             var unitCost = item.UnitCost > 0 ? item.UnitCost : previousCost;
+
+            entryAdditionalData.Items.Add(new PurchaseOrderEntryAdditionalItem
+            {
+                ProductId = stock.ProductId,
+                ProductName = stock.Product?.ProductName,
+                ProductCode = stock.Product?.Code,
+                Quantity = returnQty,
+                UnitPrice = unitCost,
+                OriginalCurrency = Currency.NIO,
+                OriginalUnitPrice = Math.Round(unitCost, 2, MidpointRounding.AwayFromZero),
+                UnitMeasureId = item.UnitMeasureId,
+                UnitMeasureName = item.UnitMeasure?.Name,
+                UnitMeasureSymbol = item.UnitMeasure?.Symbol,
+                CostCenterId = entity.CostCenterId,
+                CostCenterName = entity.CostCenter?.CostCenterName,
+                CostCenterCode = entity.CostCenter?.CostCenterCode,
+                CostCenterDescription = entity.CostCenter?.Description,
+                CostCenterCoilCode = entity.CostCenter?.CoilCode
+            });
 
             var newTotalUnits = previousUnits + returnQty;
             var newAverageCost = newTotalUnits > 0
@@ -133,8 +195,6 @@ public class ResolveInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager
             }
             else
             {
-                // Nota de crédito/efectivo o ajuste contable (baja): se registra la salida de ajuste
-                // para mantener trazabilidad completa en Kárdex sin inflar disponibilidad física.
                 var adjustmentOutputTotal = Math.Round(returnQty * newAverageCost, 3);
                 var afterExitUnits = previousUnits;
                 var afterExitTotal = Math.Round(afterExitUnits * previousCost, 3);
@@ -175,6 +235,9 @@ public class ResolveInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager
             await _unitOfWork.ProductStocks.UpdateAsync(stock);
         }
 
+        inventoryEntry.AdditionalData = JsonSerializer.Serialize(entryAdditionalData, JsonManager.SnakeCaseOptions);
+        await _unitOfWork.InventoryEntries.RegisterInventoryEntry(inventoryEntry);
+
         entity.ResolutionType = request.ResolutionType;
         entity.ResolutionNotes = request.ResolutionNotes?.Trim();
         entity.CreditNoteOrReceiptNumber = request.CreditNoteOrReceiptNumber?.Trim();
@@ -186,5 +249,26 @@ public class ResolveInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager
         await _unitOfWork.SaveChangesAsync(ct);
 
         return Unit.Value;
+    }
+
+    private static List<EntryEvidenceImage> ExtractEvidenceImages(string? returnAdditionalDataJson)
+    {
+        if (string.IsNullOrWhiteSpace(returnAdditionalDataJson)) return [];
+
+        try
+        {
+            var data = JsonSerializer.Deserialize<InventoryReturnAdditionalData>(returnAdditionalDataJson);
+            return [.. (data?.EvidenceImages ?? [])
+                .Where(img => !string.IsNullOrWhiteSpace(img.ImageUrl))
+                .Select(img => new EntryEvidenceImage
+                {
+                    ImageId = img.ImageId,
+                    ImageUrl = img.ImageUrl
+                })];
+        }
+        catch
+        {
+            return [];
+        }
     }
 }

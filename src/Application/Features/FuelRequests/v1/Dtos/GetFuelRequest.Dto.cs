@@ -15,4 +15,5 @@ public class GetFuelRequestDto
     public string EquipmentBrand { get; set; } = null!;
     public string EquipmentModel { get; set; } = null!;
     public DateTime CreatedAt { get; set; }
+    public bool CanGenerateReturn { get; set; }
 }

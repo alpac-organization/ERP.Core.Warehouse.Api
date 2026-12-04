@@ -19,6 +19,12 @@ public class GetSupplyRequestDetailDto : GetSupplyRequestDto
     public EquipmentInformation? EquipmentInformation { get; set; }
     public CustomerInformation? CustomerInformation { get; set; }
     public string? DucaOrTransportOrder { get; set; }
+
+    // Datos de salida y devolución para el solicitante
+    public Guid? InventoryOutputId { get; set; }
+    public string? InventoryOutputCode { get; set; }
+    public InventoryOutputsStatus? InventoryOutputStatus { get; set; }
+    public DateTime? DispatchedAt { get; set; }
 }
 
 public class ItemDetail
@@ -28,6 +34,8 @@ public class ItemDetail
     public string ProductStockName { get; set; } = null!;
     public string? ProductCode { get; set; }
     public decimal Amount { get; set; }
+    public decimal ReturnedQuantity { get; set; }
+    public decimal RemainingReturnableQuantity { get; set; }
     public string? UnitMeasureSymbol { get; set; }
     public string? UnitMeasureName { get; set; }
     public string? CostCenterName { get; set; }

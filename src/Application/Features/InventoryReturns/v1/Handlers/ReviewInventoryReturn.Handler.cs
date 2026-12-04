@@ -18,9 +18,9 @@ public class ReviewInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager 
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, ct);
         if (!access.IsSuccess) return access.ErrorResponse;
 
-        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager))
+        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager or RoleType.Supervisor))
             return _errorManager.ThrowUnauthorized<Unit>(
-                "Solo gerentes o administradores pueden aprobar o rechazar devoluciones.",
+                "Solo el jefe directo, gerentes o administradores pueden aprobar o rechazar devoluciones.",
                 "ERP:INVALID_ACCESS");
 
         var entity = await _unitOfWork.InventoryReturns.Entities
@@ -34,6 +34,11 @@ public class ReviewInventoryReturnHandler(IUnitOfWork unitOfWork, IErrorManager 
             return _errorManager.ThrowNotFound<Unit>(
                 "La devolución de inventario no fue encontrada.",
                 "ERP:INVENTORY_RETURN_NOT_FOUND");
+
+        if (access.Role?.RoleType == RoleType.Supervisor && access.Profile.AreaId != entity.WorkAreaId)
+            return _errorManager.ThrowUnauthorized<Unit>(
+                "Solo el jefe directo del área solicitante puede aprobar o rechazar esta devolución.",
+                "ERP:INVALID_ACCESS");
 
         if (entity.Status != InventoryReturnStatus.PendingApproval)
             return _errorManager.ThrowBadRequest<Unit>(
