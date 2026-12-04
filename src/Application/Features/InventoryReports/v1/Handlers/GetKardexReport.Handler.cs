@@ -318,7 +318,16 @@ public class GetKardexReportHandler(
                 runningKardex = Round(runningKardex - totalOutput);
             }
 
-            runningAvgCost = runningUnits > 0m ? runningKardex / runningUnits : 0m;
+            if (isReturn)
+            {
+                // Una devolución reingresa al último costo promedio vigente sin alterarlo.
+                runningAvgCost = runningUnits > 0m ? unitCost : 0m;
+            }
+            else
+            {
+                runningAvgCost = runningUnits > 0m ? runningKardex / runningUnits : 0m;
+            }
+
             if (runningAvgCost > 0m)
             {
                 lastNonZeroAvgCost = runningAvgCost;

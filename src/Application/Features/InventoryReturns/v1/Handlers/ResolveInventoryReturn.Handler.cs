@@ -175,12 +175,11 @@ public class ResolveInventoryReturnHandler(
             });
 
             var newTotalUnits = previousUnits + returnQty;
-            var newAverageCost = newTotalUnits > 0
-                ? Math.Round(((previousUnits * previousCost) + (returnQty * unitCost)) / newTotalUnits, 3)
-                : unitCost;
+            // Una devolución reingresa al último costo promedio vigente y no altera el costo promedio.
+            var newAverageCost = unitCost;
 
-            var returnInputTotal = Math.Round(returnQty * unitCost, 3);
-            var returnKardexTotal = Math.Round(newTotalUnits * newAverageCost, 3);
+            var returnInputTotal = Math.Round(returnQty * unitCost, 2, MidpointRounding.AwayFromZero);
+            var returnKardexTotal = Math.Round(newTotalUnits * newAverageCost, 2, MidpointRounding.AwayFromZero);
 
             var returnKardex = new Kardex
             {
