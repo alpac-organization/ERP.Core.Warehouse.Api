@@ -4,6 +4,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Rates.v1.Dtos;
 
 public class RateItemInput
 {
+    public Guid? SourceRateId { get; set; }
     public Guid ServicesCategoryId { get; set; }
     public Guid ChargeItemId { get; set; }
     public Guid? ProductPresentationId { get; set; }
@@ -37,4 +38,9 @@ public class RateDto
     public DateTime CreatedAt { get; set; }
     public Guid CreatedByUserId { get; set; }
     public string? CreatedByUserName { get; set; }
+}
+
+public class RateIdsResult
+{
+    public List<Guid> RateIds { get; set; } = [];
 }

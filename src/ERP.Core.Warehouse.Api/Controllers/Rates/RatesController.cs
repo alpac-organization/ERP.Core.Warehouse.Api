@@ -47,11 +47,11 @@ namespace ERP.Core.Warehouse.Api.Controllers.Rates
         }
 
         [HttpPost("companies/{company_id}/modules/{module_code}/rates")]
-        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(RateIdsResult), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<OkResult> RegisterRatesAsync(
+        public async Task<RateIdsResult> RegisterRatesAsync(
             [FromRoute] Guid company_id,
             [FromRoute] string module_code,
             [FromBody] RegisterRatesCommand command,
@@ -61,8 +61,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.Rates
             command.ModuleCode = module_code;
             command.UserId = CurrentUserId;
             command.CustomerId = null;
-            await _mediator.Send(command, cancellationToken);
-            return Ok();
+            return await _mediator.Send(command, cancellationToken);
         }
 
         #endregion Tarifas generales
@@ -99,11 +98,11 @@ namespace ERP.Core.Warehouse.Api.Controllers.Rates
         }
 
         [HttpPost("companies/{company_id}/modules/{module_code}/rates/customer/{customer_id}")]
-        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(RateIdsResult), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<OkResult> RegisterCustomerRatesAsync(
+        public async Task<RateIdsResult> RegisterCustomerRatesAsync(
             [FromRoute] Guid company_id,
             [FromRoute] string module_code,
             [FromRoute] Guid customer_id,
@@ -114,8 +113,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.Rates
             command.ModuleCode = module_code;
             command.UserId = CurrentUserId;
             command.CustomerId = customer_id;
-            await _mediator.Send(command, cancellationToken);
-            return Ok();
+            return await _mediator.Send(command, cancellationToken);
         }
 
         #endregion Tarifas de cliente
