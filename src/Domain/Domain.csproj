@@ -8,8 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="ERP.Core.Database.Domain" Version="1.226.1" />
-    <PackageReference Include="ERP.Core.Domain" Version="1.226.1" />
+    <PackageReference Include="ERP.Core.Database.Domain" Version="1.227.2" />
+    <PackageReference Include="ERP.Core.Domain" Version="1.227.2" />
   </ItemGroup>
 
   <PropertyGroup>
