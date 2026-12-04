@@ -735,7 +735,7 @@ public static class KardexExcelComposer
         };
 
         if (prefix is null)
-            return null;
+            return string.IsNullOrWhiteSpace(documentCode) ? null : documentCode.Trim();
 
         return string.IsNullOrWhiteSpace(documentCode)
             ? prefix

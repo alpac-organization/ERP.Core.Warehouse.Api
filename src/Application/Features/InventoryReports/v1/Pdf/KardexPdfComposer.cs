@@ -297,9 +297,12 @@ public static class KardexPdfComposer
             ReferenceType.FT => "FT#",
             ReferenceType.BL => "BL#",
             ReferenceType.RQ => "RQ#",
-            ReferenceType.None => "—",
+            ReferenceType.None => null,
             _ => reference.ToString()
         };
+
+        if (prefix is null)
+            return string.IsNullOrWhiteSpace(documentCode) ? "—" : documentCode.Trim();
 
         return string.IsNullOrWhiteSpace(documentCode)
             ? prefix
