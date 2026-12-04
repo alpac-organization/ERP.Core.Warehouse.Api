@@ -64,11 +64,8 @@ public class GetRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManage
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
-        return rates.Select(r =>
-        {
-            var dto = _mapper.Map<RateDto>(r);
-            dto.CreatedByUserName = creators.FirstOrDefault(c => c.Id == r.CreatedByUserId)?.UserName;
-            return dto;
-        }).ToList();
+        var creatorsById = creators.ToDictionary(c => c.Id, c => (string?)c.UserName);
+
+        return [.. rates.Select(r => _mapper.Map<RateDto>(r, opts => opts.Items["Creators"] = creatorsById))];
     }
 }

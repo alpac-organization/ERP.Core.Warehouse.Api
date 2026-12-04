@@ -39,8 +39,3 @@ public class RateDto
     public Guid CreatedByUserId { get; set; }
     public string? CreatedByUserName { get; set; }
 }
-
-public class RateIdsResult
-{
-    public List<Guid> RateIds { get; set; } = [];
-}

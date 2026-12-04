@@ -11,15 +11,8 @@ public class RegisterRatesValidator : BaseRequestValidator<RegisterRatesCommand>
     public RegisterRatesValidator()
     {
         RuleFor(x => x.Rates)
-            .NotNull().WithMessage("La lista de tarifas es requerida.");
-
-        RuleFor(x => x)
-            .Must(x => x.ApplyAllGeneral || x.Rates is { Count: > 0 })
-            .WithMessage("Debe indicar al menos una tarifa o activar apply_all_general.");
-
-        RuleFor(x => x)
-            .Must(x => !x.ApplyAllGeneral || x.CustomerId.HasValue)
-            .WithMessage("apply_all_general solo aplica a tarifas de cliente.");
+            .NotNull().WithMessage("La lista de tarifas es requerida.")
+            .Must(r => r is { Count: > 0 }).WithMessage("Debe indicar al menos una tarifa.");
 
         RuleForEach(x => x.Rates).ChildRules(item =>
         {

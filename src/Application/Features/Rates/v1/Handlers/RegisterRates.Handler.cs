@@ -1,4 +1,4 @@
-using AutoMapper;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.ExchangeRates;
@@ -9,80 +9,106 @@ using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
+using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
 using ERP.Core.Warehouse.Api.Application.Features.Rates.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.Rates.v1.Commands;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.Rates.v1.Handlers;
 
 public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager,
-    IExchangeRateService _exchangeRateService, IMapper _mapper)
-    : BaseValidatorHandler<RegisterRatesCommand, RateIdsResult>(_unitOfWork, _errorManager)
+    IExchangeRateService _exchangeRateService)
+    : BaseValidatorHandler<RegisterRatesCommand, Unit>(_unitOfWork, _errorManager)
 {
-    private sealed record ExchangeRateResolution(RateIdsResult? Error, decimal? Value);
+    private sealed record RateCatalogContext(
+        IReadOnlyDictionary<Guid, ServicesCategory> Categories,
+        IReadOnlyDictionary<Guid, ChargeItem> ChargeItems,
+        IReadOnlyDictionary<Guid, ProductPresentation> ProductPresentations);
 
-    private sealed record ResolvedRate(
-        Guid? SourceRateId,
-        Guid ServicesCategoryId,
-        Guid ChargeItemId,
-        Guid? ProductPresentationId,
-        RateType RateType,
-        ValorRateType ValorType,
-        BillingPeriod? BillingPeriod,
-        DateTime? ValidTo,
-        decimal? UsdAmount,
-        decimal? NioAmount,
-        decimal? PercentageValue,
-        bool IsCopy);
-
-    private readonly record struct RateKey(
-        Guid ChargeItemId,
-        RateType RateType,
-        ValorRateType ValorType,
-        Guid? ProductPresentationId);
-
-    private static RateKey KeyOf(ResolvedRate item) =>
-        new(item.ChargeItemId, item.RateType, item.ValorType, item.ProductPresentationId);
-
-    public override async Task<RateIdsResult> Handle(RegisterRatesCommand request, CancellationToken cancellationToken)
+    public override async Task<Unit> Handle(RegisterRatesCommand request, CancellationToken cancellationToken)
     {
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, cancellationToken);
         if (!access.IsSuccess) return access.ErrorResponse!;
 
-        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager))
-            return _errorManager.ThrowUnauthorized<RateIdsResult>("No tienes acceso a realizar esta acción", "ERP:INVALID_ACCESS");
+        ValidateRole(access.Role?.RoleType);
 
-        if (!request.CustomerId.HasValue &&
-            (request.ApplyAllGeneral || request.Rates.Any(r => r.SourceRateId.HasValue)))
-        {
-            return _errorManager.ThrowBadRequest<RateIdsResult>(
-                "Las tarifas de origen solo aplican a tarifas de cliente.",
-                "ERP:SOURCE_RATE_NOT_ALLOWED");
-        }
+        var isCustomer = request.CustomerId.HasValue;
 
-        if (request.CustomerId.HasValue)
-        {
-            var customerExists = await _unitOfWork.Customers.Entities
-                .AnyAsync(c => c.Id == request.CustomerId.Value && c.DeletedAt == null, cancellationToken);
+        ValidateScope(request.Rates, isCustomer);
 
-            if (!customerExists)
-                return _errorManager.ThrowNotFound<RateIdsResult>("El cliente no existe.", "ERP:CUSTOMER_NOT_FOUND");
-        }
+        if (isCustomer)
+            await ValidateCustomerAsync(request.CustomerId!.Value, cancellationToken);
 
         var now = DateTime.UtcNow;
         var validFrom = now.Date;
 
-        var resolved = await ResolveItemsAsync(request, validFrom, cancellationToken);
-
-        if (resolved.Error is not null)
-            return resolved.Error;
-
-        var items = resolved.Items;
+        var items = await ResolveItemsAsync(request, cancellationToken);
 
         if (items.Count == 0)
-            return _errorManager.ThrowBadRequest<RateIdsResult>(
+            _errorManager.ThrowBadRequest<Unit>(
                 "No hay tarifas para registrar.",
                 "ERP:RATES_REQUIRED");
 
+        var catalogs = await LoadCatalogsAsync(items, cancellationToken);
+
+        ValidateItems(items, catalogs, validFrom);
+
+        ValidatePayloadDuplicates(items, isCustomer);
+
+        var existingKeys = await GetExistingKeysAsync(isCustomer, validFrom, items, cancellationToken);
+
+        ValidateExistingRates(items, existingKeys, isCustomer);
+
+        var exchangeRate = await ResolveExchangeRateAsync(items, cancellationToken);
+
+        await CreateRatesAsync(
+            items,
+            exchangeRate,
+            request.CustomerId,
+            validFrom,
+            request.UserId,
+            now,
+            cancellationToken);
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
+    }
+
+    #region Validaciones
+
+    private void ValidateRole(RoleType? roleType)
+    {
+        if (roleType is RoleType.Administrator or RoleType.Manager)
+            return;
+
+        _errorManager.ThrowUnauthorized<Unit>(
+            "No tienes acceso a realizar esta acción",
+            "ERP:INVALID_ACCESS");
+    }
+
+    private void ValidateScope(IReadOnlyList<RateItemInput> rates, bool isCustomer)
+    {
+        if (isCustomer || rates.All(r => r.SourceRateId is null))
+            return;
+
+        _errorManager.ThrowBadRequest<Unit>(
+            "Las tarifas de origen solo aplican a tarifas de cliente.",
+            "ERP:SOURCE_RATE_NOT_ALLOWED");
+    }
+
+    private async Task ValidateCustomerAsync(Guid customerId, CancellationToken cancellationToken)
+    {
+        var exists = await _unitOfWork.Customers.Entities
+            .AnyAsync(c => c.Id == customerId && c.DeletedAt == null, cancellationToken);
+
+        if (!exists)
+            _errorManager.ThrowNotFound<Unit>("El cliente no existe.", "ERP:CUSTOMER_NOT_FOUND");
+    }
+
+    private async Task<RateCatalogContext> LoadCatalogsAsync(
+        List<RateRegistrationItem> items,
+        CancellationToken cancellationToken)
+    {
         var categoryIds = items.Select(r => r.ServicesCategoryId).Distinct().ToList();
         var chargeItemIds = items.Select(r => r.ChargeItemId).Distinct().ToList();
         var productPresentationIds = items
@@ -109,198 +135,139 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 .ToListAsync(cancellationToken);
 
         if (categories.Count != categoryIds.Count)
-            return _errorManager.ThrowNotFound<RateIdsResult>(
+            _errorManager.ThrowNotFound<Unit>(
                 "Una o más categorías de servicio no existen.",
                 "ERP:SERVICE_CATEGORY_NOT_FOUND");
 
         if (chargeItems.Count != chargeItemIds.Count)
-            return _errorManager.ThrowNotFound<RateIdsResult>(
+            _errorManager.ThrowNotFound<Unit>(
                 "Uno o más rubros no existen.",
                 "ERP:CHARGE_ITEM_NOT_FOUND");
 
         if (productPresentations.Count != productPresentationIds.Count)
-            return _errorManager.ThrowNotFound<RateIdsResult>(
+            _errorManager.ThrowNotFound<Unit>(
                 "Una o más presentaciones de producto no existen.",
                 "ERP:PRODUCT_PRESENTATION_NOT_FOUND");
 
+        return new RateCatalogContext(
+            categories.ToDictionary(c => c.Id),
+            chargeItems.ToDictionary(ci => ci.Id),
+            productPresentations.ToDictionary(pp => pp.Id));
+    }
+
+    private void ValidateItems(
+        List<RateRegistrationItem> items,
+        RateCatalogContext catalogs,
+        DateTime validFrom)
+    {
         foreach (var item in items)
         {
-            var chargeItem = chargeItems.First(ci => ci.Id == item.ChargeItemId);
+            if (!catalogs.ChargeItems.TryGetValue(item.ChargeItemId, out var chargeItem))
+                continue;
+
             if (chargeItem.ServicesCategoryId != item.ServicesCategoryId)
-                return _errorManager.ThrowBadRequest<RateIdsResult>(
+                _errorManager.ThrowBadRequest<Unit>(
                     $"El rubro '{item.ChargeItemId}' no pertenece a la categoría '{item.ServicesCategoryId}'.",
                     "ERP:CHARGE_ITEM_CATEGORY_MISMATCH");
 
             if (item.ValidTo.HasValue && item.ValidTo.Value.Date < validFrom)
-                return _errorManager.ThrowBadRequest<RateIdsResult>(
+                _errorManager.ThrowBadRequest<Unit>(
                     "La fecha fin debe ser mayor o igual a la fecha de inicio.",
                     "ERP:INVALID_VALIDITY");
 
             if (item.RateType == RateType.FLAT)
-                return _errorManager.ThrowBadRequest<RateIdsResult>(
+                _errorManager.ThrowBadRequest<Unit>(
                     "El tipo de tarifa FLAT aún no está soportado.",
                     "ERP:RATE_TYPE_NOT_SUPPORTED");
 
-            if (item.ValorType == ValorRateType.Percentage)
-            {
-                if (!item.PercentageValue.HasValue)
-                    return _errorManager.ThrowBadRequest<RateIdsResult>(
-                        "El porcentaje es requerido cuando el tipo de valor es Porcentaje.",
-                        "ERP:PERCENTAGE_REQUIRED");
-
-                if (item.PercentageValue.Value is < 0 or > 100)
-                    return _errorManager.ThrowBadRequest<RateIdsResult>(
-                        "El porcentaje debe estar entre 0 y 100.",
-                        "ERP:INVALID_PERCENTAGE");
-
-                if (item.UsdAmount.HasValue || item.NioAmount.HasValue)
-                    return _errorManager.ThrowBadRequest<RateIdsResult>(
-                        "No se permiten montos USD/NIO cuando el tipo de valor es Porcentaje.",
-                        "ERP:AMOUNTS_NOT_ALLOWED");
-            }
-
-            if (item.ValorType == ValorRateType.Currency)
-            {
-                if (item.PercentageValue.HasValue)
-                    return _errorManager.ThrowBadRequest<RateIdsResult>(
-                        "No se permite porcentaje cuando el tipo de valor es Moneda.",
-                        "ERP:PERCENTAGE_NOT_ALLOWED");
-
-                if (!item.UsdAmount.HasValue && !item.NioAmount.HasValue)
-                    return _errorManager.ThrowBadRequest<RateIdsResult>(
-                        "Debe indicar al menos un monto en USD o NIO.",
-                        "ERP:CURRENCY_AMOUNT_REQUIRED");
-            }
+            ValidateItemAmounts(item);
         }
+    }
 
-        // Duplicados dentro del payload:
-        // - dos específicas iguales => error.
-        // - una específica pisa a una copia de la misma clave.
-        // - copias repetidas se ignoran.
-        var explicitKeys = new HashSet<RateKey>();
-
-        foreach (var item in items.Where(r => !r.IsCopy))
+    private void ValidateItemAmounts(RateRegistrationItem item)
+    {
+        if (item.ValorType == ValorRateType.Percentage)
         {
-            if (!explicitKeys.Add(KeyOf(item)))
-                return _errorManager.ThrowBadRequest<RateIdsResult>(
-                    request.CustomerId.HasValue
-                        ? "Existen tarifas duplicadas en la solicitud para el mismo rubro, tipo, tipo de valor y presentación."
-                        : "Existen tarifas duplicadas en la solicitud.",
-                    "ERP:RATE_DUPLICATED");
+            if (!item.PercentageValue.HasValue)
+                _errorManager.ThrowBadRequest<Unit>(
+                    "El porcentaje es requerido cuando el tipo de valor es Porcentaje.",
+                    "ERP:PERCENTAGE_REQUIRED");
+
+            if (item.PercentageValue!.Value is < 0 or > 100)
+                _errorManager.ThrowBadRequest<Unit>(
+                    "El porcentaje debe estar entre 0 y 100.",
+                    "ERP:INVALID_PERCENTAGE");
+
+            if (item.UsdAmount.HasValue || item.NioAmount.HasValue)
+                _errorManager.ThrowBadRequest<Unit>(
+                    "No se permiten montos USD/NIO cuando el tipo de valor es Porcentaje.",
+                    "ERP:AMOUNTS_NOT_ALLOWED");
+
+            return;
         }
 
-        var copySeen = new HashSet<RateKey>();
-        var selected = new List<ResolvedRate>(items.Count);
+        if (item.ValorType == ValorRateType.Currency)
+        {
+            if (item.PercentageValue.HasValue)
+                _errorManager.ThrowBadRequest<Unit>(
+                    "No se permite porcentaje cuando el tipo de valor es Moneda.",
+                    "ERP:PERCENTAGE_NOT_ALLOWED");
+
+            if (!item.UsdAmount.HasValue && !item.NioAmount.HasValue)
+                _errorManager.ThrowBadRequest<Unit>(
+                    "Debe indicar al menos un monto en USD o NIO.",
+                    "ERP:CURRENCY_AMOUNT_REQUIRED");
+        }
+    }
+
+    private void ValidatePayloadDuplicates(List<RateRegistrationItem> items, bool isCustomer)
+    {
+        var seenKeys = new HashSet<RateKey>();
 
         foreach (var item in items)
         {
-            if (item.IsCopy)
-            {
-                var key = KeyOf(item);
-
-                if (explicitKeys.Contains(key)) continue;
-                if (!copySeen.Add(key)) continue;
-            }
-
-            selected.Add(item);
+            if (!seenKeys.Add(RatesMapper.GetRateKey(item, isCustomer)))
+                _errorManager.ThrowBadRequest<Unit>(
+                    isCustomer
+                        ? "Existen tarifas duplicadas en la solicitud para un mismo rubro."
+                        : "Existen tarifas duplicadas en la solicitud.",
+                    "ERP:RATE_DUPLICATED");
         }
-
-        var existingKeys = await GetExistingKeysAsync(request.CustomerId, validFrom, selected, cancellationToken);
-
-        var toCreate = new List<ResolvedRate>(selected.Count);
-
-        foreach (var item in selected)
-        {
-            if (!existingKeys.Contains(KeyOf(item)))
-            {
-                toCreate.Add(item);
-                continue;
-            }
-
-            // Las copias ya aplicadas se saltan (idempotente); las específicas son duplicado.
-            if (item.IsCopy) continue;
-
-            return _errorManager.ThrowBadRequest<RateIdsResult>(
-                request.CustomerId.HasValue
-                    ? "Ya existe una tarifa para este cliente, rubro, tipo, tipo de valor y presentación en la fecha indicada."
-                    : "Ya existe una tarifa para el rubro, tipo, tipo de valor y presentación en la fecha indicada.",
-                "ERP:RATE_DUPLICATED");
-        }
-
-        var exchangeRate = await ResolveExchangeRateAsync(toCreate, cancellationToken);
-        if (exchangeRate.Error is not null)
-            return exchangeRate.Error;
-
-        var rateIds = new List<Guid>(toCreate.Count);
-
-        foreach (var item in toCreate)
-        {
-            var (usdAmount, nioAmount) = ResolveAmounts(item, exchangeRate.Value);
-
-            var rate = _mapper.Map<Rate>(new RateItemInput
-            {
-                SourceRateId = item.SourceRateId,
-                ServicesCategoryId = item.ServicesCategoryId,
-                ChargeItemId = item.ChargeItemId,
-                ProductPresentationId = item.ProductPresentationId,
-                RateType = item.RateType,
-                ValorType = item.ValorType,
-                BillingPeriod = item.BillingPeriod,
-                ValidTo = item.ValidTo,
-                UsdAmount = usdAmount,
-                NioAmount = nioAmount,
-                PercentageValue = item.PercentageValue
-            });
-
-            rate.CustomerId = request.CustomerId;
-            rate.ValidFrom = validFrom;
-            rate.CreatedByUserId = request.UserId;
-            rate.CreatedAt = now;
-
-            await _unitOfWork.Rates.CreateRate(rate);
-            rateIds.Add(rate.Id);
-        }
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return new RateIdsResult { RateIds = rateIds };
     }
+
+    private void ValidateExistingRates(
+        List<RateRegistrationItem> items,
+        HashSet<RateKey> existingKeys,
+        bool isCustomer)
+    {
+        foreach (var item in items)
+        {
+            if (existingKeys.Contains(RatesMapper.GetRateKey(item, isCustomer)))
+                _errorManager.ThrowBadRequest<Unit>(
+                    ExistingDuplicateMessage(isCustomer, item.ProductPresentationId.HasValue),
+                    "ERP:RATE_DUPLICATED");
+        }
+    }
+
+    private static string ExistingDuplicateMessage(bool isCustomer, bool withPresentation)
+    {
+        if (!isCustomer)
+            return "Ya existe una tarifa general para el rubro, tipo, tipo de valor y presentación en la fecha indicada.";
+
+        return withPresentation
+            ? "El cliente ya tiene una tarifa para ese rubro y presentación en la fecha indicada."
+            : "El cliente ya tiene una tarifa para ese rubro con ese tipo de tarifa en la fecha indicada.";
+    }
+
+    #endregion Validaciones
 
     #region Resolución de ítems
 
-    private async Task<(List<ResolvedRate> Items, RateIdsResult? Error)> ResolveItemsAsync(
+    private async Task<List<RateRegistrationItem>> ResolveItemsAsync(
         RegisterRatesCommand request,
-        DateTime validFrom,
         CancellationToken cancellationToken)
     {
-        var items = new List<ResolvedRate>(request.Rates.Count);
-
-        if (request.ApplyAllGeneral && request.CustomerId.HasValue)
-        {
-            var generalQuery = _unitOfWork.Rates.Entities
-                .Where(r =>
-                    r.CustomerId == null &&
-                    r.IsActive &&
-                    r.DeletedAt == null &&
-                    r.ChargeItem.DeletedAt == null &&
-                    (r.ProductPresentationId == null || r.ProductPresentation.DeletedAt == null) &&
-                    r.ValidFrom.Date <= validFrom &&
-                    (r.ValidTo == null || r.ValidTo.Value.Date >= validFrom));
-
-            if (request.ChargeItemId.HasValue)
-                generalQuery = generalQuery.Where(r => r.ChargeItemId == request.ChargeItemId.Value);
-
-            if (request.ProductPresentationId.HasValue)
-                generalQuery = generalQuery.Where(r => r.ProductPresentationId == request.ProductPresentationId.Value);
-
-            var generalRates = await generalQuery
-                .Include(r => r.ChargeItem)
-                .AsNoTracking()
-                .ToListAsync(cancellationToken);
-
-            foreach (var general in generalRates)
-                items.Add(ToResolvedCopy(general, null));
-        }
+        var items = new List<RateRegistrationItem>(request.Rates.Count);
 
         foreach (var item in request.Rates)
         {
@@ -309,15 +276,15 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 var source = await GetSourceGeneralRateAsync(item.SourceRateId.Value, cancellationToken);
 
                 if (source is null)
-                    return ([], _errorManager.ThrowNotFound<RateIdsResult>(
+                    _errorManager.ThrowNotFound<Unit>(
                         "La tarifa general de origen no existe o no está activa.",
-                        "ERP:SOURCE_RATE_NOT_FOUND"));
+                        "ERP:SOURCE_RATE_NOT_FOUND");
 
-                items.Add(ToResolvedCopy(source, item.ValidTo));
+                items.Add(ToResolvedCopy(source!, item.ValidTo));
                 continue;
             }
 
-            items.Add(new ResolvedRate(
+            items.Add(new RateRegistrationItem(
                 null,
                 item.ServicesCategoryId,
                 item.ChargeItemId,
@@ -328,11 +295,10 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 item.ValidTo,
                 item.UsdAmount,
                 item.NioAmount,
-                item.PercentageValue,
-                false));
+                item.PercentageValue));
         }
 
-        return (items, null);
+        return items;
     }
 
     private async Task<Rate?> GetSourceGeneralRateAsync(Guid sourceRateId, CancellationToken cancellationToken)
@@ -346,13 +312,13 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 r.IsActive &&
                 r.DeletedAt == null &&
                 r.ChargeItem.DeletedAt == null &&
-                (r.ProductPresentationId == null || r.ProductPresentation.DeletedAt == null),
+                (r.ProductPresentationId == null || r.ProductPresentation == null || r.ProductPresentation.DeletedAt == null),
                 cancellationToken);
     }
 
-    private static ResolvedRate ToResolvedCopy(Rate source, DateTime? validToOverride)
+    private static RateRegistrationItem ToResolvedCopy(Rate source, DateTime? validToOverride)
     {
-        return new ResolvedRate(
+        return new RateRegistrationItem(
             source.Id,
             source.ChargeItem.ServicesCategoryId,
             source.ChargeItemId,
@@ -363,14 +329,13 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
             validToOverride ?? source.ValidTo,
             source.UsdAmount,
             source.NioAmount,
-            source.PercentageValue,
-            true);
+            source.PercentageValue);
     }
 
     private async Task<HashSet<RateKey>> GetExistingKeysAsync(
-        Guid? customerId,
+        bool isCustomer,
         DateTime validFrom,
-        List<ResolvedRate> items,
+        List<RateRegistrationItem> items,
         CancellationToken cancellationToken)
     {
         if (items.Count == 0)
@@ -381,24 +346,42 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
         var existing = await _unitOfWork.Rates.Entities
             .AsNoTracking()
             .Where(r =>
-                r.CustomerId == customerId &&
+                (isCustomer ? r.CustomerId != null : r.CustomerId == null) &&
                 r.DeletedAt == null &&
                 chargeItemIds.Contains(r.ChargeItemId) &&
                 r.ValidFrom.Date == validFrom)
             .Select(r => new { r.ChargeItemId, r.RateType, r.ValorType, r.ProductPresentationId })
             .ToListAsync(cancellationToken);
 
-        return existing
-            .Select(r => new RateKey(r.ChargeItemId, r.RateType, r.ValorType, r.ProductPresentationId))
-            .ToHashSet();
+        return [.. existing.Select(r =>
+            RatesMapper.GetRateKey(r.ChargeItemId, r.RateType, r.ValorType, r.ProductPresentationId, isCustomer))];
     }
 
     #endregion Resolución de ítems
 
-    #region Tipo de cambio
+    #region Persistencia
 
-    private async Task<ExchangeRateResolution> ResolveExchangeRateAsync(
-        List<ResolvedRate> items,
+    private async Task CreateRatesAsync(
+        List<RateRegistrationItem> items,
+        decimal? exchangeRate,
+        Guid? customerId,
+        DateTime validFrom,
+        Guid userId,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        foreach (var item in items)
+        {
+            var (usdAmount, nioAmount) = ResolveAmounts(item, exchangeRate);
+
+            var rate = item.ToRateEntity(customerId, validFrom, userId, now, usdAmount, nioAmount);
+
+            await _unitOfWork.Rates.CreateRate(rate);
+        }
+    }
+
+    private async Task<decimal?> ResolveExchangeRateAsync(
+        List<RateRegistrationItem> items,
         CancellationToken cancellationToken)
     {
         var needsConversion = items.Any(item =>
@@ -406,24 +389,20 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
             item.UsdAmount.HasValue != item.NioAmount.HasValue);
 
         if (!needsConversion)
-            return new ExchangeRateResolution(null, null);
+            return null;
 
         var exchangeRateResult = await _exchangeRateService.GetCurrentAsync(cancellationToken);
 
         if (!exchangeRateResult.Success || exchangeRateResult.Rate is null || exchangeRateResult.Rate.Value <= 0)
-        {
-            return new ExchangeRateResolution(
-                _errorManager.ThrowBadRequest<RateIdsResult>(
-                    "No fue posible obtener la tasa de cambio oficial.",
-                    "ERP:EXCHANGE_RATE_UNAVAILABLE"),
-                null);
-        }
+            _errorManager.ThrowBadRequest<Unit>(
+                "No fue posible obtener la tasa de cambio oficial.",
+                "ERP:EXCHANGE_RATE_UNAVAILABLE");
 
-        return new ExchangeRateResolution(null, exchangeRateResult.Rate.Value);
+        return exchangeRateResult.Rate!.Value;
     }
 
     private static (decimal? UsdAmount, decimal? NioAmount) ResolveAmounts(
-        ResolvedRate item,
+        RateRegistrationItem item,
         decimal? exchangeRate)
     {
         var usdAmount = item.UsdAmount;
@@ -440,5 +419,5 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
         return (usdAmount, nioAmount);
     }
 
-    #endregion Tipo de cambio
+    #endregion Persistencia
 }
