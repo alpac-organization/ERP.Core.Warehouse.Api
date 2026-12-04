@@ -266,6 +266,9 @@ public class GetKardexReportHandler(
         };
     }
 
+    private static bool IsEntryMovement(KardexMovementType movementType) =>
+        movementType is KardexMovementType.Buys or KardexMovementType.Returns;
+
     private static bool IsInitialStockMovement(KardexEntity movement) =>
         movement.MovementType == KardexMovementType.Buys &&
         !movement.InventoryEntryId.HasValue &&
@@ -284,7 +287,7 @@ public class GetKardexReportHandler(
 
         foreach (var movement in movements)
         {
-            var isEntry = movement.MovementType == KardexMovementType.Buys;
+            var isEntry = IsEntryMovement(movement.MovementType);
             var units = RoundUnits(movement.Units);
             decimal unitCost;
             decimal totalInput;
@@ -326,9 +329,11 @@ public class GetKardexReportHandler(
                 },
                 MovementType = IsInitialStockMovement(movement)
                     ? "Inventario inicial"
-                    : isEntry
-                        ? "Compra"
-                        : "Salida",
+                    : movement.MovementType == KardexMovementType.Returns
+                        ? "Devolución"
+                        : isEntry
+                            ? "Compra"
+                            : "Salida",
                 RecordNumber = isEntry
                     ? movement.InventoryEntry?.Code?.Trim().ToUpperInvariant()
                     : movement.InventoryOutput?.Code?.Trim().ToUpperInvariant(),
@@ -350,7 +355,7 @@ public class GetKardexReportHandler(
         List<KardexMovementSource> rows)
     {
         var totalEntries = RoundUnits(rows
-            .Where(s => s.Kardex.MovementType == KardexMovementType.Buys)
+            .Where(s => IsEntryMovement(s.Kardex.MovementType))
             .Sum(s => s.Kardex.Units));
         var totalExits = RoundUnits(rows
             .Where(s => s.Kardex.MovementType == KardexMovementType.Exit)
@@ -391,16 +396,22 @@ public class GetKardexReportHandler(
             .Include(k => k.InventoryEntry)
                 .ThenInclude(e => e!.PurchaseOrder)
                     .ThenInclude(po => po!.PurchaseRequest)
+            .Include(k => k.InventoryEntry)
+                .ThenInclude(e => e!.InventoryReturn)
             .Include(k => k.InventoryOutput)
                 .ThenInclude(o => o!.SupplyRequest)
             .Include(k => k.InventoryOutput)
                 .ThenInclude(o => o!.FuelRequest)
             .Where(k => k.DeletedAt == null)
-            .Where(k => k.MovementType == KardexMovementType.Buys || k.MovementType == KardexMovementType.Exit)
+            .Where(k =>
+                k.MovementType == KardexMovementType.Buys ||
+                k.MovementType == KardexMovementType.Returns ||
+                k.MovementType == KardexMovementType.Exit)
             .Where(k => productIds.Contains(k.ProductId))
             .Where(k => costCenterIds.Contains(k.CostCenterId))
             .Where(k =>
-                (k.MovementType == KardexMovementType.Buys && k.CostCenter.BranchId == branchId) ||
+                ((k.MovementType == KardexMovementType.Buys || k.MovementType == KardexMovementType.Returns) &&
+                 k.CostCenter.BranchId == branchId) ||
                 (k.MovementType == KardexMovementType.Exit &&
                  k.InventoryOutput != null &&
                  k.InventoryOutput.BranchId == branchId))
@@ -433,6 +444,9 @@ public class GetKardexReportHandler(
 
     private static ReferenceType ResolveReferenceType(KardexEntity movement)
     {
+        if (movement.MovementType == KardexMovementType.Returns)
+            return ReferenceType.None;
+
         if (movement.ReferenceType is ReferenceType.FT or ReferenceType.BL or ReferenceType.RQ)
             return movement.ReferenceType;
 
@@ -450,6 +464,12 @@ public class GetKardexReportHandler(
 
     private static string? ResolveDocumentCode(KardexEntity movement, ReferenceType referenceType)
     {
+        if (movement.MovementType == KardexMovementType.Returns)
+        {
+            var returnCode = movement.InventoryEntry?.InventoryReturn?.Code;
+            return string.IsNullOrWhiteSpace(returnCode) ? null : returnCode.Trim().ToUpperInvariant();
+        }
+
         var raw = referenceType switch
         {
             ReferenceType.FT => movement.InventoryEntry?.InvoiceNumber,

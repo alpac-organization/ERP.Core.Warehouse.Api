@@ -79,6 +79,11 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 
         private static ReferenceType ResolveReferenceType(Kardex src)
         {
+            if (src.MovementType == KardexMovementType.Returns)
+            {
+                return ReferenceType.None;
+            }
+
             if (src.ReferenceType is ReferenceType.FT or ReferenceType.BL or ReferenceType.RQ)
             {
                 return src.ReferenceType;
@@ -108,6 +113,11 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 
         private static string? ResolveDocumentNumber(Kardex src)
         {
+            if (src.MovementType == KardexMovementType.Returns)
+            {
+                return src.InventoryEntry?.InventoryReturn?.Code ?? src.InventoryEntry?.Code;
+            }
+
             return ResolveReferenceType(src) switch
             {
                 ReferenceType.BL => src.InventoryOutput?.FuelRequest?.Code ?? src.InventoryOutput?.Code,

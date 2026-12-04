@@ -82,7 +82,9 @@ public class GetPeriodInventoryReportHandler(IUnitOfWork unitOfWork, IErrorManag
             var final = history.LastOrDefault();
             var period = history.Where(k => k.TransactionDate >= from && k.TransactionDate <= to).ToList();
 
-            var entries = period.Where(k => k.MovementType == KardexMovementType.Buys).ToList();
+            var entries = period
+                .Where(k => k.MovementType == KardexMovementType.Buys || k.MovementType == KardexMovementType.Returns)
+                .ToList();
             var exits = period.Where(k => k.MovementType == KardexMovementType.Exit).ToList();
 
             item.InitialQuantity = initial?.TotalUnits ?? 0m;

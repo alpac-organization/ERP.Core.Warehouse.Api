@@ -34,7 +34,8 @@ public static class InventoryMovementHelper
                 : $"FT#{reference}";
         }
 
-        return source.Entry?.PurchaseOrder?.Code;
+        return source.Entry?.InventoryReturn?.Code
+            ?? source.Entry?.PurchaseOrder?.Code;
     }
 
     public static string? GetSupplier(InventoryMovementEntrySource source) =>
