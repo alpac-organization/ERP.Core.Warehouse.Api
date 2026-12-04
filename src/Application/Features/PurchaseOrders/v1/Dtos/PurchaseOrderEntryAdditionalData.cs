@@ -26,7 +26,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos
         public string? ProductName { get; set; }
         public string? ProductCode { get; set; }
 
-        public int Quantity { get; set; }
+        public decimal Quantity { get; set; }
         public decimal UnitPrice { get; set; }
         public Currency? OriginalCurrency { get; set; }
         public decimal? OriginalUnitPrice { get; set; }

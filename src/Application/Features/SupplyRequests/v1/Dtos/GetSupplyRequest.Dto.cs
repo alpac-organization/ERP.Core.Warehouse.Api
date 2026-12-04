@@ -19,4 +19,5 @@ public class GetSupplyRequestDto
     public DateTime CreatedAt { get; set; }
 
     public int ItemsCount { get; set; }
+    public bool CanGenerateReturn { get; set; }
 }

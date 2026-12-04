@@ -9,4 +9,6 @@ public class ReceiveInventoryReturnCommand : BaseRequest, IRequest<Unit>
     public string? ActaSignedBase64 { get; set; }
     public string? Observations { get; set; }
     public bool SendToSupplierClaim { get; set; }
+    public bool RejectEntry { get; set; }
+    public string? RejectionReason { get; set; }
 }

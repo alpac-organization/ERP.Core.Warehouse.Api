@@ -42,6 +42,7 @@ public class GetInventoryOutputsHandler(IUnitOfWork unitOfWork, IErrorManager er
             .Include(output => output.WorkArea)
             .Include(output => output.CostCenter)
             .Include(output => output.SupplyRequest)
+                .ThenInclude(sr => sr.SupplyRequestItems)
             .Include(output => output.FuelRequest)
             .Include(output => output.ReasonsInventoryRemoval)
             .OrderByDescending(output => output.CreatedAt)
@@ -50,6 +51,55 @@ public class GetInventoryOutputsHandler(IUnitOfWork unitOfWork, IErrorManager er
             .ToListAsync(ct);
 
         var outputsMapped = mapper.Map<List<GetInventoryOutputDto>>(outputs);
+
+        if (outputs.Count > 0)
+        {
+            var outputIds = outputs.Select(o => o.Id).ToList();
+            var returnsByOutput = await _unitOfWork.InventoryReturns.Entities
+                .AsNoTracking()
+                .Where(r =>
+                    r.DeletedAt == null &&
+                    outputIds.Contains(r.InventoryOutputId) &&
+                    r.Status != InventoryReturnStatus.Rejected &&
+                    r.Status != InventoryReturnStatus.Annulled)
+                .Select(r => new
+                {
+                    r.InventoryOutputId,
+                    r.CreatedAt,
+                    ReturnedQty = r.Items.Where(i => i.DeletedAt == null).Sum(i => i.ReturnedQuantity)
+                })
+                .ToListAsync(ct);
+
+            var returnsLookup = returnsByOutput
+                .GroupBy(r => r.InventoryOutputId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => (
+                        TotalReturned: g.Sum(x => x.ReturnedQty),
+                        LastReturnedAt: g.Max(x => (DateTime?)x.CreatedAt)
+                    ));
+
+            var outputEntityById = outputs.ToDictionary(o => o.Id);
+
+            foreach (var dto in outputsMapped)
+            {
+                if (!outputEntityById.TryGetValue(dto.InventoryOutputId, out var entity)) continue;
+
+                dto.DispatchedAt = entity.DispatchedAt;
+
+                var totalDispatched = entity.FuelRequest != null
+                    ? entity.FuelRequest.RequestedQuantity
+                    : entity.SupplyRequest?.SupplyRequestItems
+                        .Where(i => i.IsActive && i.DeletedAt == null)
+                        .Sum(i => i.Amount) ?? 0m;
+
+                var returnInfo = returnsLookup.GetValueOrDefault(dto.InventoryOutputId);
+                dto.TotalDispatchedQuantity = totalDispatched;
+                dto.TotalReturnedQuantity = returnInfo.TotalReturned;
+                dto.TotalUsedQuantity = Math.Max(0m, totalDispatched - returnInfo.TotalReturned);
+                dto.LastReturnedAt = returnInfo.LastReturnedAt;
+            }
+        }
 
         return new PagedResponse<GetInventoryOutputDto>(
             outputsMapped,

@@ -2,7 +2,7 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
-
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -28,6 +28,7 @@ public class GetSupplyRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManage
             .Include(sr => sr.OperationalOrder)
             .Include(sr => sr.Equipment)
             .Include(sr => sr.Customer)
+            .Include(sr => sr.InventoryOutput)
             .Include(sr => sr.SupplyRequestItems)
                 .ThenInclude(sri => sri.ProductStock)
                     .ThenInclude(ps => ps.Product)
@@ -60,6 +61,52 @@ public class GetSupplyRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManage
 
         supplyRequestsMapped.ApprovedByUserChiefName = approvedByUserChief?.Fullname;
         supplyRequestsMapped.AnnulledByUserChiefName = annulledByUserChief?.Fullname;
+
+        var output = supplyRequestsDetail.InventoryOutput;
+        if (output is not null && output.DeletedAt == null)
+        {
+            supplyRequestsMapped.InventoryOutputId = output.Id;
+            supplyRequestsMapped.InventoryOutputCode = output.Code;
+            supplyRequestsMapped.InventoryOutputStatus = output.Status;
+            supplyRequestsMapped.DispatchedAt = output.DispatchedAt;
+
+            var returnedList = await _unitOfWork.InventoryReturnItems.Entities
+                .AsNoTracking()
+                .Where(i =>
+                    i.DeletedAt == null &&
+                    i.InventoryReturn.DeletedAt == null &&
+                    i.InventoryReturn.InventoryOutputId == output.Id &&
+                    i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
+                    i.InventoryReturn.Status != InventoryReturnStatus.Annulled)
+                .GroupBy(i => i.ProductStockId)
+                .Select(g => new { ProductStockId = g.Key, Total = g.Sum(x => x.ReturnedQuantity) })
+                .ToListAsync(ct);
+
+            var returnedByStock = returnedList.ToDictionary(x => x.ProductStockId, x => x.Total);
+
+            foreach (var item in supplyRequestsMapped.Items)
+            {
+                var returned = returnedByStock.GetValueOrDefault(item.ProductStockId, 0m);
+                item.ReturnedQuantity = returned;
+                item.RemainingReturnableQuantity = Math.Max(0m, item.Amount - returned);
+            }
+
+            var isRequesterOrAdmin =
+                supplyRequestsDetail.RequestedByUserId == request.UserId ||
+                access.Role?.RoleType == RoleType.Administrator;
+
+            supplyRequestsMapped.CanGenerateReturn =
+                output.Status == InventoryOutputsStatus.Dispatched &&
+                isRequesterOrAdmin &&
+                supplyRequestsMapped.Items.Any(i => i.RemainingReturnableQuantity > 0);
+        }
+        else
+        {
+            foreach (var item in supplyRequestsMapped.Items)
+            {
+                item.RemainingReturnableQuantity = item.Amount;
+            }
+        }
 
         return supplyRequestsMapped;
 

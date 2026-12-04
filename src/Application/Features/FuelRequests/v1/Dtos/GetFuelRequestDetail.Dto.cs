@@ -1,3 +1,4 @@
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Bases;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
 
@@ -26,4 +27,11 @@ public class GetFuelRequestDetailDto : GetFuelRequestDto
     public decimal? PreviousMileage { get; set; }
     public decimal? PreviousEngineHours { get; set; }
 
+    // Datos de salida y devolución para el solicitante
+    public Guid? InventoryOutputId { get; set; }
+    public string? InventoryOutputCode { get; set; }
+    public InventoryOutputsStatus? InventoryOutputStatus { get; set; }
+    public DateTime? DispatchedAt { get; set; }
+    public decimal ReturnedQuantity { get; set; }
+    public decimal RemainingReturnableQuantity { get; set; }
 }

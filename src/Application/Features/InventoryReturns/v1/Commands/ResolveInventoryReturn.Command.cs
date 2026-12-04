@@ -11,4 +11,6 @@ public class ResolveInventoryReturnCommand : BaseRequest, IRequest<Unit>
     public InventoryReturnResolutionType ResolutionType { get; set; }
     public string? ResolutionNotes { get; set; }
     public string? CreditNoteOrReceiptNumber { get; set; }
+    public bool RejectEntry { get; set; }
+    public string? RejectionReason { get; set; }
 }

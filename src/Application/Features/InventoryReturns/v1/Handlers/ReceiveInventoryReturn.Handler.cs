@@ -41,8 +41,26 @@ public class ReceiveInventoryReturnHandler(
 
         if (entity.Status != InventoryReturnStatus.Approved)
             return _errorManager.ThrowBadRequest<Unit>(
-                "La devolución debe estar aprobada antes de ser recibida en bodega.",
+                "La devolución debe estar aprobada por el jefe directo antes de procesarse en bodega.",
                 "ERP:INVENTORY_RETURN_NOT_APPROVED");
+
+        if (request.RejectEntry)
+        {
+            if (string.IsNullOrWhiteSpace(request.RejectionReason))
+                return _errorManager.ThrowBadRequest<Unit>(
+                    "Debe indicar el motivo del rechazo de entrada en inventario.",
+                    "ERP:INVENTORY_RETURN_REJECTION_REASON_REQUIRED");
+
+            entity.Status = InventoryReturnStatus.Rejected;
+            entity.RejectionReason = request.RejectionReason.Trim();
+            entity.ReceivedByUserId = request.UserId;
+            entity.ReceivedAt = DateTime.UtcNow;
+
+            await _unitOfWork.InventoryReturns.UpdateAsync(entity);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            return Unit.Value;
+        }
 
         if (!string.IsNullOrWhiteSpace(request.ActaSignedBase64))
         {
