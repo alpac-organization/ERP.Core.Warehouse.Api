@@ -125,10 +125,23 @@ public class CreateInventoryReturnHandler(
                     $"La cantidad a devolver ({itemInput.ReturnedQuantity:N2}) excede el saldo devolvible ({remainingReturnable:N2}).",
                     "ERP:INVENTORY_RETURN_QUANTITY_EXCEEDED");
 
-            var originalKardex = output.KardexMovements
-                .FirstOrDefault(k => k.DeletedAt == null && k.ProductId == dispatchedInfo.Stock.ProductId);
+            var latestKardex = await _unitOfWork.Kardex.Entities
+                .AsNoTracking()
+                .Where(k =>
+                    k.DeletedAt == null &&
+                    k.ProductId == dispatchedInfo.Stock.ProductId &&
+                    k.CostCenterId == output.CostCenterId)
+                .OrderByDescending(k => k.CreatedAt)
+                .ThenByDescending(k => k.TransactionDate)
+                .ThenByDescending(k => k.TransactionTime)
+                .Select(k => new { k.AverageCost, k.UnitCost })
+                .FirstOrDefaultAsync(ct);
 
-            var unitCost = originalKardex?.UnitCost ?? dispatchedInfo.Stock.WeightedAverageCost;
+            var unitCost = latestKardex is { AverageCost: > 0m }
+                ? latestKardex.AverageCost
+                : latestKardex is { UnitCost: > 0m }
+                    ? latestKardex.UnitCost
+                    : dispatchedInfo.Stock.WeightedAverageCost;
 
             returnItems.Add(new InventoryReturnItem
             {
