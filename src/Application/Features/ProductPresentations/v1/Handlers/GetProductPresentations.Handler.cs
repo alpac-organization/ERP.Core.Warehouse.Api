@@ -10,8 +10,7 @@ using ERP.Core.Warehouse.Api.Application.Features.ProductPresentations.v1.Querie
 
 namespace ERP.Core.Warehouse.Api.Application.Features.ProductPresentations.v1.Handlers;
 
-public class GetProductPresentationsHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager)
-    : BaseValidatorHandler<GetProductPresentationsQuery, List<ProductPresentationDto>>(_unitOfWork, _errorManager)
+public class GetProductPresentationsHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager) : BaseValidatorHandler<GetProductPresentationsQuery, List<ProductPresentationDto>>(_unitOfWork, _errorManager)
 {
     public override async Task<List<ProductPresentationDto>> Handle(GetProductPresentationsQuery request, CancellationToken cancellationToken)
     {
@@ -24,8 +23,8 @@ public class GetProductPresentationsHandler(IUnitOfWork _unitOfWork, IErrorManag
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var search = request.Search.Trim();
-            presentationsQuery = presentationsQuery.Where(p => EF.Functions.ILike(p.Name, $"%{search}%"));
+            var search = request.Search.Trim().ToLower();
+            presentationsQuery = presentationsQuery.Where(p => p.Name.ToLower().Contains(search));
         }
 
         return await presentationsQuery
