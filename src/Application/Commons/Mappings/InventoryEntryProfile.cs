@@ -27,6 +27,10 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.PurchaseRequestCode, opt => opt.MapFrom(src =>
                     src.PurchaseOrder != null && src.PurchaseOrder.PurchaseRequest != null
                         ? src.PurchaseOrder.PurchaseRequest.Code
+                        : null))
+                .ForMember(dest => dest.PriorityLevel, opt => opt.MapFrom(src =>
+                    src.PurchaseOrder != null && src.PurchaseOrder.PurchaseRequest != null
+                        ? (PriorityLevel?)src.PurchaseOrder.PurchaseRequest.PriorityLevel
                         : null));
 
             CreateMap<InventoryEntry, InventoryEntryDetailDto>()
