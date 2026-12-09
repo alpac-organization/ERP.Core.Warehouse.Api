@@ -219,7 +219,6 @@ namespace ERP.Core.Warehouse.Api.Test.Common
                 Id = itemId,
                 PurchaseRequestId = requestId,
                 ProductId = productId,
-                UnitMeasureId = unitMeasureId,
                 Quantity = 5,
                 QuantityUnit = 1,
                 Description = "Ítem inicial",

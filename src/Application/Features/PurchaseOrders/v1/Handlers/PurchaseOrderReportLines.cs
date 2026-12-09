@@ -91,9 +91,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         UnitMeasure = orderItem.Product?.UnitMeasure?.Name
                             ?? orderItem.Product?.UnitMeasure?.Symbol
                             ?? requestItem?.Product?.UnitMeasure?.Name
-                            ?? requestItem?.Product?.UnitMeasure?.Symbol
-                            ?? requestItem?.UnitMeasure?.Name
-                            ?? requestItem?.UnitMeasure?.Symbol,
+                            ?? requestItem?.Product?.UnitMeasure?.Symbol,
                         UnitPrice = unitPrice,
                         PriceTotal = priceTotal,
                         Iva = iva

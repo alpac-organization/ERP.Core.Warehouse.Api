@@ -52,8 +52,10 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.PurchaseRequestItemId, opt => opt.MapFrom(src => src.Id))
                 .ForMember(dest => dest.ProductName, opt => opt.MapFrom(src => src.Product != null ? src.Product.ProductName : null))
                 .ForMember(dest => dest.ProductCode, opt => opt.MapFrom(src => src.Product != null ? src.Product.Code : null))
-                .ForMember(dest => dest.UnitMeasureName, opt => opt.MapFrom(src => src.UnitMeasure != null ? src.UnitMeasure.Name : null))
-                .ForMember(dest => dest.UnitMeasureSymbol, opt => opt.MapFrom(src => src.UnitMeasure != null ? src.UnitMeasure.Symbol : null))
+                .ForMember(dest => dest.UnitMeasureName, opt => opt.MapFrom(src =>
+                    src.Product != null && src.Product.UnitMeasure != null ? src.Product.UnitMeasure.Name : null))
+                .ForMember(dest => dest.UnitMeasureSymbol, opt => opt.MapFrom(src =>
+                    src.Product != null && src.Product.UnitMeasure != null ? src.Product.UnitMeasure.Symbol : null))
                 .ForMember(dest => dest.CostCenterId, opt => opt.MapFrom(src =>
                     src.Product != null && src.Product.CostCenterId.HasValue
                         ? src.Product.CostCenterId

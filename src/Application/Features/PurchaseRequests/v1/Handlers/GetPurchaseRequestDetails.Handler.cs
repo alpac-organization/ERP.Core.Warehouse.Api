@@ -67,9 +67,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                             .ThenInclude(sp => sp.Supplier)
 
                 .Include(pur => pur.PurchaseRequestItems)
-                    .ThenInclude(item => item.UnitMeasure)
-
-                .Include(pur => pur.PurchaseRequestItems)
                     .ThenInclude(item => item.Quotations.Where(q => q.IsActive && q.DeletedAt == null))
                         .ThenInclude(q => q.Supplier)
                             .ThenInclude(s => s.SupplierDetails)
