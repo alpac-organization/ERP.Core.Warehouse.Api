@@ -28,10 +28,10 @@ public class GetServicesCategoriesHandler(IUnitOfWork _unitOfWork, IErrorManager
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var search = request.Search.Trim();
+            var search = request.Search.Trim().ToLower();
             categoriesQuery = categoriesQuery.Where(c =>
-                EF.Functions.ILike(c.Code, $"%{search}%") ||
-                EF.Functions.ILike(c.Name, $"%{search}%"));
+                c.Code.ToLower().Contains(search) ||
+                c.Name.ToLower().Contains(search));
         }
 
         var categories = await categoriesQuery

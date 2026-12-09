@@ -23,14 +23,14 @@ public class GetOperationalServiceHandler(IUnitOfWork _unitOfWork, IErrorManager
 
         if (!string.IsNullOrEmpty(request.ServiceCode))
         {
-            var pattern = $"%{request.ServiceCode.Trim()}%";
-            servicesQuery = servicesQuery.Where(s => EF.Functions.ILike(s.ServiceCode!, pattern));
+            var code = request.ServiceCode.Trim().ToLower();
+            servicesQuery = servicesQuery.Where(s => s.ServiceCode != null && s.ServiceCode.ToLower().Contains(code));
         }
 
         if (!string.IsNullOrEmpty(request.ServiceName))
         {
-            var pattern = $"%{request.ServiceName.Trim()}%";
-            servicesQuery = servicesQuery.Where(s => EF.Functions.ILike(s.ServiceName!, pattern));
+            var name = request.ServiceName.Trim().ToLower();
+            servicesQuery = servicesQuery.Where(s => s.ServiceName != null && s.ServiceName.ToLower().Contains(name));
         }
 
         var totalRecords = await servicesQuery.CountAsync(cancellationToken);
