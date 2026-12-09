@@ -26,7 +26,7 @@ public class GetOutputsLineEquipmentReportHandler(IUnitOfWork unitOfWork, IError
         if (!access.IsSuccess)
             return access.ErrorResponse!;
 
-        var validationError = ValidateAndResolveBranch(request, true, access, out var branchId);
+        var validationError = ValidateAndResolveBranch(request, false, access, out var branchId);
         if (validationError != null)
             return validationError;
 
@@ -95,7 +95,8 @@ public class GetOutputsLineEquipmentReportHandler(IUnitOfWork unitOfWork, IError
                                     })]
                             };
                         })]
-                })]
+                })
+                .OrderBy(c => c.CategoryName, StringComparer.OrdinalIgnoreCase)]
         };
     }
 }
