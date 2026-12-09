@@ -203,7 +203,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                             "ERP:UNIT_MEASURE_REQUIRED");
                     }
 
-                    await CreateItemAsync(purchase.Id, itemPayload, newUnitMeasureId, cancellationToken);
+                    await CreateItemAsync(purchase.Id, itemPayload, cancellationToken);
                     continue;
                 }
 
@@ -217,12 +217,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 if (itemPayload.Quantity.HasValue) existing.Quantity = itemPayload.Quantity.Value;
                 existing.QuantityUnit = null;
                 if (itemPayload.ProductId.HasValue) existing.ProductId = itemPayload.ProductId.Value;
-
-                if (productUnitMeasures.TryGetValue(existing.ProductId, out var resolvedUnitMeasureId)
-                    && resolvedUnitMeasureId != Guid.Empty)
-                {
-                    existing.UnitMeasureId = resolvedUnitMeasureId;
-                }
 
                 if (itemPayload.Description != null) existing.Description = itemPayload.Description;
                 if (itemPayload.Justification != null) existing.Justification = itemPayload.Justification;
@@ -241,10 +235,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
         private async Task CreateItemAsync(
             Guid purchaseRequestId,
             UpdatePurchaseRequestItem itemPayload,
-            Guid unitMeasureId,
             CancellationToken cancellationToken)
         {
-            var newItem = itemPayload.ToPurchaseRequestItemEntity(purchaseRequestId, unitMeasureId);
+            var newItem = itemPayload.ToPurchaseRequestItemEntity(purchaseRequestId);
             newItem.AdditionalData = await BuildItemAdditionalDataAsync(itemPayload.ImagesProductToChanged, cancellationToken);
             await _unitOfWork.PurchaseRequestItems.RegisterPurchaseRequestItem(newItem);
         }

@@ -77,10 +77,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.RequisitionAccountingRevie
 
                 .Include(rev => rev.PurchaseRequest)
                     .ThenInclude(pur => pur.PurchaseRequestItems)
-                        .ThenInclude(item => item.UnitMeasure)
-
-                .Include(rev => rev.PurchaseRequest)
-                    .ThenInclude(pur => pur.PurchaseRequestItems)
                         .ThenInclude(item => item.Product)
                             .ThenInclude(product => product.Category)
 

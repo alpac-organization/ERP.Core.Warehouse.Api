@@ -179,7 +179,7 @@ public class CreateInventoryReturnHandler(
         var returnId = Guid.NewGuid();
         var warehouseId = output.SupplyRequest?.WarehouseId ?? output.FuelRequest?.WarehouseId;
         var branchCode = (output.Branch?.BranchCode ?? string.Empty).Trim().ToUpperInvariant();
-        var prefix = string.IsNullOrWhiteSpace(branchCode) ? "DEV-" : $"{branchCode}-DEV-";
+        var prefix = string.IsNullOrWhiteSpace(branchCode) ? "DEV-" : $"DEV-{branchCode}-";
 
         await _unitOfWork.ExecuteWithUniqueCodeRetryAsync(async token =>
         {

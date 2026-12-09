@@ -103,8 +103,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 
         public static PurchaseRequestItem ToPurchaseRequestItemEntity(
             this Commands.PurchaseRequestItem command,
-            Guid purchaseRequestId,
-            Guid unitMeasureId)
+            Guid purchaseRequestId)
         {
             return new()
             {
@@ -118,14 +117,12 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 Description       = command.Description,
                 AdditionalData    = command.AdditionalData,
                 ProductId         = command.ProductId,
-                UnitMeasureId     = unitMeasureId,
             };
         }
 
         public static PurchaseRequestItem ToPurchaseRequestItemEntity(
             this Commands.UpdatePurchaseRequestItem command,
-            Guid purchaseRequestId,
-            Guid unitMeasureId)
+            Guid purchaseRequestId)
         {
             return new()
             {
@@ -135,7 +132,6 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 Quantity          = command.Quantity!.Value,
                 QuantityUnit      = null,
                 ProductId         = command.ProductId!.Value,
-                UnitMeasureId     = unitMeasureId,
                 Justification     = command.Justification,
                 Description       = command.Description,
                 AdditionalData    = null

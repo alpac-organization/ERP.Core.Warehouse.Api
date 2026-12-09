@@ -119,9 +119,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Quotations.v1.Handlers
                     }
 
                     var item = quotation.PurchaseRequestItem;
-                    var unitMeasureId = item.Product?.UnitMeasureId is { } prodUm && prodUm != Guid.Empty
-                        ? prodUm
-                        : item.UnitMeasureId;
+                    var unitMeasureId = item.Product?.UnitMeasureId ?? Guid.Empty;
 
                     if (unitMeasureId == Guid.Empty)
                     {

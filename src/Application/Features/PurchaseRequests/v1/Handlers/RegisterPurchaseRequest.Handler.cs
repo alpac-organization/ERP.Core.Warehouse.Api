@@ -20,10 +20,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
 {
     public class RegisterPurchaseRequestHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, ICodeGenerator _codeGenerator, IS3StorageService _s3StorageService, ILogger<RegisterPurchaseRequestHandler> _logger) : BaseValidatorHandler<RegisterPurchaseRequestCommand, bool>(_unitOfWork, _errorManager)
     {
-        private sealed record PreparedPurchaseRequest(
-            RegisterPurchaseRequest PurchaseRequest,
-            IReadOnlyDictionary<Guid, Guid> ProductUnitMeasureIds);
-
         public override async Task<bool> Handle(RegisterPurchaseRequestCommand request, CancellationToken cancellationToken)
         {
             var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, cancellationToken);
@@ -40,7 +36,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
 
             _logger.LogInformation("Iniciando proceso para registro de solicitud de compras");
 
-            var preparedRequests = new List<PreparedPurchaseRequest>(request.PurchaseRequests.Count);
+            var preparedRequests = new List<RegisterPurchaseRequest>(request.PurchaseRequests.Count);
 
             foreach (var purchaseRequest in request.PurchaseRequests)
             {
@@ -99,11 +95,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                     await UploadItemImagesAsync(productItem, cancellationToken);
                 }
 
-                preparedRequests.Add(new PreparedPurchaseRequest(
-                    purchaseRequest,
-                    productsById.ToDictionary(
-                        product => product.Key,
-                        product => product.Value.UnitMeasureId)));
+                preparedRequests.Add(purchaseRequest);
             }
 
             try
@@ -115,10 +107,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                     // que varias solicitudes del mismo lote compartan el mismo código.
                     var lastCodeByRequestType = new Dictionary<PurchaseRequestType, string>();
 
-                    foreach (var prepared in preparedRequests)
+                    foreach (var purchaseRequest in preparedRequests)
                     {
-                        var purchaseRequest = prepared.PurchaseRequest;
-
                         var code = await ResolvePurchaseRequestCodeAsync(
                             purchaseRequest.RequestType,
                             access.Profile.BranchId,
@@ -136,8 +126,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                         {
                             var purchaseRequestItemEntity = PurchaseRequestMapper.ToPurchaseRequestItemEntity(
                                 productItem,
-                                purchaseRequestEntity.Id,
-                                prepared.ProductUnitMeasureIds[productItem.ProductId]);
+                                purchaseRequestEntity.Id);
 
                             await _unitOfWork.PurchaseRequestItems.RegisterPurchaseRequestItem(purchaseRequestItemEntity);
                         }
