@@ -2,28 +2,18 @@ using System.Text.Json;
 using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Dtos;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Helpers;
+namespace ERP.Core.Warehouse.Api.Application.Helpers.Customers;
 
 public static class CustomerContactHelper
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public static List<CustomerContactDto> Deserialize(string? contactsJson)
+    public static List<CustomerContact> Deserialize(string? contactsJson)
     {
         if (string.IsNullOrWhiteSpace(contactsJson))
             return [];
 
-        var contacts = JsonSerializer.Deserialize<List<CustomerContact>>(contactsJson, JsonOptions) ?? [];
-
-        return contacts.Select(c => new CustomerContactDto
-        {
-            ContactId = c.ContactId,
-            Name = c.Name,
-            Position = c.Position,
-            IsPrimary = c.IsPrimary,
-            Phones = c.Phones.Select(p => new CustomerContactPhoneDto { Number = p.Number, Label = p.Label }).ToList(),
-            Emails = c.Emails.Select(e => new CustomerContactEmailDto { Email = e.Email, Label = e.Label }).ToList()
-        }).ToList();
+        return JsonSerializer.Deserialize<List<CustomerContact>>(contactsJson, JsonOptions) ?? [];
     }
 
     public static string? Serialize(IEnumerable<CustomerContactInput>? contacts)
@@ -37,16 +27,16 @@ public static class CustomerContactHelper
             Name = c.Name.Trim(),
             Position = string.IsNullOrWhiteSpace(c.Position) ? null : c.Position.Trim(),
             IsPrimary = c.IsPrimary,
-            Phones = c.Phones.Select(p => new CustomerContactPhone
+            Phones = [.. c.Phones.Select(p => new CustomerContactPhone
             {
                 Number = p.Number.Trim(),
                 Label = string.IsNullOrWhiteSpace(p.Label) ? null : p.Label.Trim()
-            }).ToList(),
-            Emails = c.Emails.Select(e => new CustomerContactEmail
+            })],
+            Emails = [.. c.Emails.Select(e => new CustomerContactEmail
             {
                 Email = e.Email.Trim(),
                 Label = string.IsNullOrWhiteSpace(e.Label) ? null : e.Label.Trim()
-            }).ToList()
+            })]
         }).ToList();
 
         return list.Count == 0 ? null : JsonSerializer.Serialize(list, JsonOptions);

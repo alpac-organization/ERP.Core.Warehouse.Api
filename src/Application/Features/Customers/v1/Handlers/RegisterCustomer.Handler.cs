@@ -4,17 +4,17 @@ using Microsoft.EntityFrameworkCore;
 using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Application.Commons.Interfaces.AWS;
 
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Services;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
-using ERP.Core.Database.Domain.Enums;
 
 using ERP.Core.Domain.Entities.Errors;
 using ERP.Core.Domain.Entities.Exceptions;
 
 using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
+using ERP.Core.Warehouse.Api.Application.Helpers.Customers;
 using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Dtos;
-using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Helpers;
 using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Commands;
 
 using CustomerEntity = ERP.Core.Database.Domain.Entities.Catalogs.Customers;
