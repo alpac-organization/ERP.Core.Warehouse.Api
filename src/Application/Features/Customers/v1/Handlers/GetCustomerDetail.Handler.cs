@@ -22,6 +22,8 @@ public class GetCustomerDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _er
 
         var customer = await _unitOfWork.Customers.Entities
             .Include(c => c.Agencies)
+            .Include(c => c.CustomerCostCenters)
+                .ThenInclude(cc => cc.CostCenter)
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == request.CustomerId && c.DeletedAt == null, cancellationToken);
 
@@ -31,6 +33,16 @@ public class GetCustomerDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _er
         }
 
         var detail = _mapper.Map<CustomerDetail>(customer);
+        detail.Contacts = CustomerContactHelper.Deserialize(customer.Contacts);
+        detail.CostCenters = customer.CustomerCostCenters
+            .Where(cc => cc.CostCenter.DeletedAt == null)
+            .Select(cc => new CustomerCostCenterDto
+            {
+                CostCenterId = cc.CostCenterId,
+                CostCenterCode = cc.CostCenter.CostCenterCode,
+                CostCenterName = cc.CostCenter.CostCenterName
+            })
+            .ToList();
 
         var attachments = CustomerAttachmentHelper.Deserialize(customer.Attachments);
 

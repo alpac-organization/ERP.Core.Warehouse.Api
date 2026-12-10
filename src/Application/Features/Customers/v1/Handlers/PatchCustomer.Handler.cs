@@ -4,6 +4,7 @@ using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Application.Commons.Interfaces.AWS;
 
 using ERP.Core.Database.Domain.Enums;
+using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -25,6 +26,7 @@ public class PatchCustomerHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
             return _errorManager.ThrowUnauthorized<CustomerIdResult>("No tienes acceso a realizar esta acción", "ERP:INVALID_ACCESS");
 
         var customer = await _unitOfWork.Customers.Entities
+            .Include(c => c.CustomerCostCenters)
             .FirstOrDefaultAsync(c => c.Id == request.CustomerId && c.DeletedAt == null, cancellationToken);
 
         if (customer is null)
@@ -62,11 +64,24 @@ public class PatchCustomerHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
         if (!string.IsNullOrWhiteSpace(request.LegalName))
             customer.LegalName = request.LegalName.Trim();
 
+        if (request.TradeName is not null)
+            customer.TradeName = request.TradeName.Trim();
+
+        var effectiveType = request.CustomerType ?? customer.CustomerType;
+        var effectiveRegime = request.ClearTaxRegime ? null : (request.TaxRegime ?? customer.TaxRegime);
+        var regimeError = ValidateTaxRegime(effectiveType, effectiveRegime);
+        if (regimeError is not null) return regimeError;
+
         if (request.CustomerType.HasValue)
             customer.CustomerType = request.CustomerType.Value;
 
         if (request.IdentificationType.HasValue)
             customer.IdentificationType = request.IdentificationType.Value;
+
+        if (request.ClearTaxRegime)
+            customer.TaxRegime = null;
+        else if (request.TaxRegime.HasValue)
+            customer.TaxRegime = request.TaxRegime.Value;
 
         if (request.CreditDays.HasValue)
             customer.CreditDays = request.CreditDays.Value;
@@ -74,17 +89,38 @@ public class PatchCustomerHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
         if (request.GraceDays.HasValue)
             customer.GraceDays = request.GraceDays.Value;
 
-        if (request.Phone is not null)
-            customer.Phone = request.Phone.Trim();
-
         if (request.Address is not null)
             customer.Address = request.Address.Trim();
 
-        if (request.ContactName is not null)
-            customer.ContactName = string.IsNullOrWhiteSpace(request.ContactName) ? null : request.ContactName.Trim();
+        if (request.Contacts is not null)
+            customer.Contacts = CustomerContactHelper.Serialize(request.Contacts);
 
-        if (request.ContactEmail is not null)
-            customer.ContactEmail = string.IsNullOrWhiteSpace(request.ContactEmail) ? null : request.ContactEmail.Trim();
+        if (request.CostCenterIds is not null)
+        {
+            var ids = request.CostCenterIds.Where(id => id != Guid.Empty).Distinct().ToList();
+            if (ids.Count > 0)
+            {
+                var existingCount = await _unitOfWork.CostCenters.Entities
+                    .AsNoTracking()
+                    .CountAsync(c => ids.Contains(c.Id) && c.DeletedAt == null && c.IsActive, cancellationToken);
+
+                if (existingCount != ids.Count)
+                    return _errorManager.ThrowBadRequest<CustomerIdResult>(
+                        "Uno o más centros de costo no existen o no están activos.",
+                        "ERP:COST_CENTER_NOT_FOUND");
+            }
+
+            customer.CustomerCostCenters.Clear();
+            foreach (var costCenterId in ids)
+            {
+                customer.CustomerCostCenters.Add(new CustomerCostCenter
+                {
+                    Id = Guid.NewGuid(),
+                    CustomerId = customer.Id,
+                    CostCenterId = costCenterId
+                });
+            }
+        }
 
         if (request.AttachmentIdsToDelete is { Count: > 0 })
         {
@@ -118,5 +154,23 @@ public class PatchCustomerHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
         {
             CustomerId = customer.Id
         };
+    }
+
+    private CustomerIdResult? ValidateTaxRegime(CustomerType customerType, TaxRegimeType? taxRegime)
+    {
+        if (!taxRegime.HasValue) return null;
+
+        var valid = customerType switch
+        {
+            CustomerType.Juridical => taxRegime == TaxRegimeType.GeneralJuridical,
+            CustomerType.Natural => taxRegime is TaxRegimeType.GeneralNatural or TaxRegimeType.SimplifiedQuotaFixedNatural,
+            _ => false
+        };
+
+        if (valid) return null;
+
+        return _errorManager.ThrowBadRequest<CustomerIdResult>(
+            "El régimen fiscal no corresponde al tipo de cliente.",
+            "ERP:INVALID_TAX_REGIME");
     }
 }
