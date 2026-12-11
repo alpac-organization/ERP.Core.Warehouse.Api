@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Domain.Entities.Errors;
 using ERP.Core.Infrastructure.Attributes;
@@ -9,16 +10,15 @@ using ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Queries;
 using ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Commands;
 
-using ERP.Core.Warehouse.Api.Domain.Entities.Bases;
-
 namespace ERP.Core.Warehouse.Api.Controllers.ReceptionEntrances
 {
     [HasToken]
     [ApiVersion("1.0")]
     [Route("api/v1/")]
+    [Tags("Control de Acceso")]
     public class ReceptionEntranceController(IMediator _mediator) : ApiControllerBase
     {
-        [Tags("Control de Acceso")]
+        #region Post
         [HttpPost("companies/{company_id}/modules/{module_code}/reception-entrances")]
         [ProducesResponseType(typeof(CreatedResult), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -32,8 +32,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.ReceptionEntrances
             await _mediator.Send(payload);
             return Created();
         }
+        #endregion Post
 
-        [Tags("Control de Acceso")]
+        #region Get
         [HttpGet("companies/{company_id}/modules/{module_code}/reception-entrances")]
         [ProducesResponseType(typeof(ReceptionEntranceListResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -75,8 +76,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.ReceptionEntrances
                 DocumentType = document_type
             });
         }
+        #endregion Get
 
-        [Tags("Control de Acceso")]
+        #region Get Details
         [HttpGet("companies/{company_id}/modules/{module_code}/reception-entrances/{reception_entrance_id}/details")]
         [ProducesResponseType(typeof(ReceptionEntranceDetailsDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -92,8 +94,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.ReceptionEntrances
                 ReceptionEntranceId = reception_entrance_id,
             });
         }
+        #endregion Get Details
 
-        [Tags("Control de Acceso")]
+        #region Patch
         [HttpPatch("companies/{company_id}/modules/{module_code}/reception-entrances/{reception_entrance_id}")]
         [ProducesResponseType(typeof(ReceptionEntranceDetailsDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -108,5 +111,6 @@ namespace ERP.Core.Warehouse.Api.Controllers.ReceptionEntrances
             await _mediator.Send(payload);
             return Ok();
         }
+        #endregion
     }
 }

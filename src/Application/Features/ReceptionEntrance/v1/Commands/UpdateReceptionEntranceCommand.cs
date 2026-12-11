@@ -36,6 +36,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Comma
     {
         public Guid OperationalOrderId { get; set; }
         public string DocumentNumber { get; set; } = default!;
+
+        /// <summary>
+        /// Si es true, la DUCA se elimina (soft delete) de la recepción.
+        /// </summary>
+        public bool IsDeleted { get; set; } = false;
     }
 
     public class ReceptionTransportInformation

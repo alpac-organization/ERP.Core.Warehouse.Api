@@ -4,17 +4,19 @@ using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Application.Commons.Interfaces.AWS;
+using ERP.Core.Application.Commons.Utils;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Warehouse;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
+using ERP.Core.Database.Application.Commons.Interfaces.Services;
 
 using ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Commands;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handlers
 {
-    public class UpdateReceptionEntranceHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IS3StorageService _s3StorageService) : BaseValidatorHandler<UpdateReceptionEntranceCommand, Unit>(_unitOfWork, _errorManager)
+    public class UpdateReceptionEntranceHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IS3StorageService _s3StorageService, ICodeGenerator _codeGenerator) : BaseValidatorHandler<UpdateReceptionEntranceCommand, Unit>(_unitOfWork, _errorManager)
     {
         private static readonly JsonSerializerOptions SnakeCaseOptions = new()
         {
@@ -46,7 +48,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
                 return _errorManager.ThrowNotFound<Unit>("La reception a actualizar no existe registrada", "ERP:NOT_FOUND_RECEPTION");
             }
 
-            var minutesElapsed = (DateTime.UtcNow - receptionEntrance.CreatedAt).TotalMinutes;
+            var minutesElapsed = (NicaraguaTime.Now() - receptionEntrance.CreatedAt).TotalMinutes;
 
             if (minutesElapsed >= 10 && access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager))
             {
@@ -60,7 +62,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
 
             if (request.GeneralInformation is not null)
             {
-                var documentSync = SyncDocuments(receptionEntrance, additionalData, request.GeneralInformation);
+                var documentSync = await SyncDocuments(receptionEntrance, additionalData, request.GeneralInformation, access.Profile.CostCenterId, request.CompanyId, cancellationToken);
 
                 if (!documentSync.IsSuccess)
                 {
@@ -95,8 +97,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
 
             receptionEntrance.AdditionalData = JsonSerializer.Serialize(additionalData, SnakeCaseOptions);
 
-            await _unitOfWork.ReceptionEntrance.UpdateAsync(receptionEntrance);
-
             if (request.ReceptionTransportInformation is not null)
             {
                 var receptionTransportEntrance = await _unitOfWork.ReceptionTransportEntrance.Entities
@@ -118,8 +118,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
                 {
                     receptionTransportEntrance.TransportUnit = request.ReceptionTransportInformation.TransportUnit.Value;
                 }
-
-                await _unitOfWork.ReceptionTransportEntrance.UpdateAsync(receptionTransportEntrance);
             }
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -174,10 +172,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
         /// Sincroniza los números de documento entre las OperationalOrders y el AdditionalData.
         /// Ahora opera por OperationalOrderId, no por comparación de strings.
         /// </summary>
-        private Result SyncDocuments(
+        private async Task<Result> SyncDocuments(
             ERP.Core.Database.Domain.Entities.Warehouse.ReceptionEntrance receptionEntrance,
             AdditionalReceptionEntranceData additionalData,
-            GeneralInformationUpdated generalInfo)
+            GeneralInformationUpdated generalInfo,
+            Guid costCenterId,
+            Guid companyId,
+            CancellationToken cancellationToken)
         {
             var operationalOrders = receptionEntrance.OperationalOrders.ToList();
 
@@ -217,27 +218,35 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
             // ---------- Rama DUCA ----------
             if (effectiveType == DocumentType.DUCA && hasDucas)
             {
-                var updates = generalInfo.DucatNumbers
-                    .Where(d => d.OperationalOrderId != Guid.Empty
-                                && !string.IsNullOrWhiteSpace(d.DocumentNumber))
-                    .Select(d => new { d.OperationalOrderId, Number = d.DocumentNumber.Trim() })
+                // Validar IsDeleted con id vacío (no existe para eliminar)
+                var invalidDelete = generalInfo.DucatNumbers
+                    .Where(d => d.IsDeleted && d.OperationalOrderId == Guid.Empty)
                     .ToList();
-
-                if (updates.Count == 0)
+                if (invalidDelete.Count > 0)
                 {
-                    return Result.Success();
+                    return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
+                        "No se puede eliminar una DUCA que no existe",
+                        "ERP:INVALID_DELETE_TARGET"));
                 }
 
-                // Duplicados de números
-                if (updates.Select(u => u.Number).Distinct(StringComparer.OrdinalIgnoreCase).Count() != updates.Count)
+                // Duplicados de números (solo los no eliminados)
+                var activeNumbers = generalInfo.DucatNumbers
+                    .Where(d => !d.IsDeleted && !string.IsNullOrWhiteSpace(d.DocumentNumber))
+                    .Select(d => d.DocumentNumber.Trim())
+                    .ToList();
+                if (activeNumbers.Distinct(StringComparer.OrdinalIgnoreCase).Count() != activeNumbers.Count)
                 {
                     return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
                         "La lista de números de DUCA contiene valores duplicados",
                         "ERP:DUPLICATE_DOCUMENT_NUMBERS"));
                 }
 
-                // Duplicados de IDs
-                if (updates.Select(u => u.OperationalOrderId).Distinct().Count() != updates.Count)
+                // Duplicados de IDs (solo los no eliminados con id != Guid.Empty)
+                var activeIds = generalInfo.DucatNumbers
+                    .Where(d => !d.IsDeleted && d.OperationalOrderId != Guid.Empty)
+                    .Select(d => d.OperationalOrderId)
+                    .ToList();
+                if (activeIds.Distinct().Count() != activeIds.Count)
                 {
                     return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
                         "La lista contiene OperationalOrderId duplicados",
@@ -245,8 +254,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
                 }
 
                 var validIds = operationalOrders.Select(o => o.Id).ToHashSet();
-                var invalidIds = updates.Where(u => !validIds.Contains(u.OperationalOrderId)).ToList();
-
+                var invalidIds = generalInfo.DucatNumbers
+                    .Where(d => !d.IsDeleted && d.OperationalOrderId != Guid.Empty && !validIds.Contains(d.OperationalOrderId))
+                    .ToList();
                 if (invalidIds.Count > 0)
                 {
                     return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
@@ -254,20 +264,41 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
                         "ERP:INVALID_OPERATIONAL_ORDER_ID"));
                 }
 
-                // Aplicar cambios
-                foreach (var update in updates)
+                // 1. Eliminar (soft delete) los marcados con IsDeleted
+                var toDelete = generalInfo.DucatNumbers
+                    .Where(d => d.IsDeleted && d.OperationalOrderId != Guid.Empty)
+                    .ToList();
+                foreach (var del in toDelete)
                 {
-                    var order = operationalOrders.First(o => o.Id == update.OperationalOrderId);
+                    var order = operationalOrders.FirstOrDefault(o => o.Id == del.OperationalOrderId);
+                    if (order is null) continue;
+                    order.DeletedAt = DateTime.UtcNow;
 
-                    order.DocumentNumber = update.Number;
+                    var docEntry = additionalData.DocumentNumbers
+                        .FirstOrDefault(d => d.OperationalOrderId == del.OperationalOrderId);
+                    if (docEntry is not null)
+                    {
+                        additionalData.DocumentNumbers.Remove(docEntry);
+                    }
+                }
+
+                // 2. Actualizar existentes
+                var toUpdate = generalInfo.DucatNumbers
+                    .Where(d => !d.IsDeleted && d.OperationalOrderId != Guid.Empty && !string.IsNullOrWhiteSpace(d.DocumentNumber))
+                    .ToList();
+                foreach (var update in toUpdate)
+                {
+                    var order = operationalOrders.FirstOrDefault(o => o.Id == update.OperationalOrderId);
+                    if (order is null) continue;
+
+                    order.DocumentNumber = update.DocumentNumber.Trim();
                     order.DocumentType = DocumentType.DUCA;
 
                     var docEntry = additionalData.DocumentNumbers
                         .FirstOrDefault(d => d.OperationalOrderId == update.OperationalOrderId);
-
                     if (docEntry is not null)
                     {
-                        docEntry.DocumentNumbers = update.Number;
+                        docEntry.DocumentNumbers = update.DocumentNumber.Trim();
                         docEntry.DocumentType = DocumentType.DUCA;
                     }
                     else
@@ -277,19 +308,61 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
                             DocumentId = Guid.NewGuid(),
                             OperationalOrderId = update.OperationalOrderId,
                             DocumentType = DocumentType.DUCA,
-                            DocumentNumbers = update.Number
+                            DocumentNumbers = update.DocumentNumber.Trim()
                         });
                     }
                 }
 
-                var isConsolidated = operationalOrders.Count > 1;
-                foreach (var order in operationalOrders)
+                // 3. Crear nuevas (OperationalOrderId == Guid.Empty)
+                var toCreate = generalInfo.DucatNumbers
+                    .Where(d => !d.IsDeleted && d.OperationalOrderId == Guid.Empty && !string.IsNullOrWhiteSpace(d.DocumentNumber))
+                    .ToList();
+                foreach (var create in toCreate)
+                {
+                    var operationOrderEntity = new ERP.Core.Database.Domain.Entities.Operations.OperationalOrder
+                    {
+                        Id = Guid.NewGuid(),
+                        IsConsolidated = false,
+                        CostCenterId = costCenterId,
+                        Status = ERP.Core.Database.Domain.Enums.OperationalOrderStatus.PendingDocument,
+                        CompanyId = companyId,
+                        DocumentType = DocumentType.DUCA,
+                        DocumentNumber = create.DocumentNumber.Trim(),
+                        EmploymentType = ERP.Core.Database.Domain.Enums.EmploymentType.Internal,
+                        ReceptionId = receptionEntrance.Id,
+                        AdditionalData = "{}"
+                    };
+
+                    var (IsSucceded, PoCode) = await _codeGenerator.GenerateUniqueOperationalOrderCodeAsync();
+                    if (!IsSucceded)
+                    {
+                        return Result.Failure(_errorManager.ThrowInternalError<Unit>("Ocurrio un error al generar la generación de archivo", "ERP:INTERNAL_ERROR"));
+                    }
+                    operationOrderEntity.PoCode = PoCode;
+
+                    await _unitOfWork.OperationalOrders.RegisterOperationalOrder(operationOrderEntity);
+
+                    additionalData.DocumentNumbers.Add(new DocumentInformation
+                    {
+                        DocumentId = Guid.NewGuid(),
+                        OperationalOrderId = operationOrderEntity.Id,
+                        DocumentType = DocumentType.DUCA,
+                        DocumentNumbers = create.DocumentNumber.Trim()
+                    });
+
+                    operationalOrders.Add(operationOrderEntity);
+                }
+
+                // Recalcular IsConsolidated según órdenes activas
+                var activeOrders = operationalOrders.Where(o => o.DeletedAt == null).ToList();
+                var isConsolidated = activeOrders.Count > 1;
+                foreach (var order in activeOrders)
                 {
                     order.IsConsolidated = isConsolidated;
                 }
 
-                // Reordenar AdditionalData.DocumentNumbers para que coincida con el orden de las OPs
-                var orderIds = operationalOrders.Select(o => o.Id).ToList();
+                // Reordenar AdditionalData.DocumentNumbers para que coincida con el orden de las OPs activas
+                var orderIds = activeOrders.Select(o => o.Id).ToList();
                 additionalData.DocumentNumbers = additionalData.DocumentNumbers
                     .Where(d => d.DocumentType == DocumentType.DUCA)
                     .OrderBy(d =>
