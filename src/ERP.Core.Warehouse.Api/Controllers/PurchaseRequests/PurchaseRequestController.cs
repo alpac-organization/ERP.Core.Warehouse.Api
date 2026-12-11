@@ -82,6 +82,36 @@ namespace ERP.Core.Warehouse.Api.Controllers.PurchaseRequests
             });
         }
 
+        [Tags("Solicitudes de compras")]
+        [HttpGet("companies/{company_id}/modules/{module_code}/purchase-requests/timings-report/pdf")]
+        [Produces("application/pdf")]
+        [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> GetPurchaseRequestTimingsReportPdfAsync(
+            [FromRoute] Guid company_id,
+            [FromRoute] string module_code,
+            [FromQuery] DateTime? from = null,
+            [FromQuery] DateTime? to = null,
+            [FromQuery] PurchaseRequestStatus? status = null,
+            [FromQuery] string? code = null)
+        {
+            var userIdStr = HttpContext.Items["UserId"] as string;
+
+            var pdf = await _mediator.Send(new GetPurchaseRequestTimingsReportPdfQuery
+            {
+                CompanyId = company_id,
+                ModuleCode = module_code,
+                UserId = Guid.Parse(userIdStr ?? ""),
+                From = from,
+                To = to,
+                Status = status,
+                Code = code,
+            });
+
+            return File(pdf.Content, pdf.ContentType, pdf.FileName);
+        }
+
         [Tags("Solicitudes de compras")] 
         [HttpGet("companies/{company_id}/modules/{module_code}/purchase-requests/monthly-report")]
         [ProducesResponseType(typeof(MonthlyPurchaseReportDto), StatusCodes.Status200OK)]
