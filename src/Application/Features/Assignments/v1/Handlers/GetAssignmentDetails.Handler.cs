@@ -29,12 +29,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
             }
 
             var assignment = await _unitOfWork.AssignmentOperationals.Entities
-                .Include(ao => ao.AssignmentsMachineries)
-                    .ThenInclude(m => m.Machinery)
                 .Include(ao => ao.AssignmentCollaborators)
                     .ThenInclude(c => c.Collaborator)
                 .Include(ao => ao.Warehouse)
                 .Include(ao => ao.OperationalOrder)
+                .Include(ao => ao.OperationalOrderConsignee)
+                    .ThenInclude(c => c.Customer)
                 .AsSplitQuery()
                 .AsNoTracking()
                 .FirstOrDefaultAsync(ao => ao.Id == request.AssignmentId, cancellationToken);

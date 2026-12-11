@@ -13,6 +13,16 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands
         public string? MerchandiseDescription { get; set; }
         public DestinationType? DestinationType { get; set; }
 
+        public decimal? MerchandiseQuantity { get; set; }
+        public decimal? MerchandiseWeight { get; set; }
+        public decimal? MerchandisePackageCount { get; set; }
+
+        /// <summary>
+        /// Consignatario/cliente de la DUCA dueño de esta mercancía/asignación.
+        /// Obligatorio si la DUCA tiene varios consignatarios; si tiene uno, se infiere automáticamente.
+        /// </summary>
+        public Guid? OperationalOrderConsigneeId { get; set; }
+
         public bool HasAssignedMachinery { get; set; } = false;
         public bool HasAssignedCollaborators { get; set; } = false;
         public bool? HasOutsourcedCrew { get; set; }

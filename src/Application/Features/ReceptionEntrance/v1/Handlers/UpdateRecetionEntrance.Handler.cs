@@ -109,8 +109,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
                 }
 
                 receptionTransportEntrance.DriverName = request.ReceptionTransportInformation?.DriverName ?? receptionTransportEntrance.DriverName;
-                receptionTransportEntrance.Transportista = request.ReceptionTransportInformation?.Transportista ?? receptionTransportEntrance.Transportista;
                 receptionTransportEntrance.DriverLicense = request.ReceptionTransportInformation?.DriverLicense ?? receptionTransportEntrance.DriverLicense;
+                receptionTransportEntrance.TransportCompany = request.ReceptionTransportInformation?.TransportCompany ?? receptionTransportEntrance.TransportCompany;
                 receptionTransportEntrance.VehiclePlateNumber = request.ReceptionTransportInformation?.VehiclePlateNumber ?? receptionTransportEntrance.VehiclePlateNumber;
                 receptionTransportEntrance.VehicleChassisNumber = request.ReceptionTransportInformation?.VehicleChassisNumber ?? receptionTransportEntrance.VehicleChassisNumber;
 

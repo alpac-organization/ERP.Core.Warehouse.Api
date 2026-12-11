@@ -37,10 +37,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Valid
                     .Empty()
                     .WithMessage("La lista de DUCA debe estar vacía cuando el tipo de documento es Declaración Aduanera.");
 
-                RuleFor(x => x.CustomsDeclarationInformation)
-                    .NotNull()
-                    .WithMessage("Debe enviar la información de declaración aduanera.");
-
                 RuleFor(x => x.GeneralInformation.CustomsDeclarationNumber)
                     .NotEmpty()
                     .WithMessage("Debe indicar el número de declaración aduanera.");

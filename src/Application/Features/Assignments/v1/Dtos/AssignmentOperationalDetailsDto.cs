@@ -10,6 +10,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos
         public string? OutsourcedMachinerySupplier { get; set; }
 
         public WarehouseInformation? WarehouseInformation { get; set; }
+
+        /// <summary>
+        /// Cliente consignatario de la mercancía dentro de la DUCA.
+        /// </summary>
+        public Guid? ConsigneeCustomerId { get; set; }
+        public string? ConsigneeCustomerName { get; set; }
     }
 
 

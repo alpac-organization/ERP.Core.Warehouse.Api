@@ -28,10 +28,6 @@ public class SendToUnloadingHandler(IUnitOfWork _unitOfWork, IErrorManager _erro
             return _errorManager.ThrowBadRequest<Unit>("No es posible continuar: la asignación no tiene colaboradores asignados.",
             "ERP:ASSIGNMENT_HAS_NO_COLLABORATORS");
 
-        if (!assignment.HasMachineryAssigned)
-            return _errorManager.ThrowBadRequest<Unit>("No es posible continuar: la asignación no tiene maquinaria asignada.",
-            "ERP:ASSIGNMENT_HAS_NO_MACHINERY");
-
         if (string.IsNullOrEmpty(assignment.Observations))
             return _errorManager.ThrowBadRequest<Unit>("No es posible continuar: la asignación no tiene instrucciones en el campo \"Observaciones\".",
             "ERP:ASSIGNMENT_HAS_NO_OBSERVATIONS");

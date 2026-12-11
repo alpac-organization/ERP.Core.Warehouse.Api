@@ -16,7 +16,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Dtos
     {
         public string DriverName { get; set; } = null!;
         public string DriverLicense { get; set; } = null!;
-        public string Transportista { get; set; } = null!;
+        public string TransportCompany { get; set; } = null!;
         public string VehiclePlateNumber { get; set; } = null!;
         public string VehicleChassisNumber { get; set; } = null!;
         public TransportUnit TransportUnit { get; set; }
