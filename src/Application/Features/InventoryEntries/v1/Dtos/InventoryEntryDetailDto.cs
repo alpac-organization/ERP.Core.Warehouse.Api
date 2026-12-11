@@ -55,9 +55,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos
         public Guid? SupplierId { get; set; }
         public string? SupplierName { get; set; }
 
-        public Guid? CostCenterId { get; set; }
-        public string? CostCenterName { get; set; }
-        public string? CostCenterCode { get; set; }
         public CostCenterInformation? CostCenterInformation { get; set; }
     }
 
@@ -70,7 +67,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos
     public class InventoryEntryPurchaseRequestItemDto
     {
         public Guid PurchaseRequestItemId { get; set; }
-        public int Quantity { get; set; }
+        public decimal Quantity { get; set; }
         public int? QuantityUnit { get; set; }
         public string? Description { get; set; }
         public string? Justification { get; set; }
@@ -80,9 +77,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos
         public string? UnitMeasureName { get; set; }
         public string? UnitMeasureSymbol { get; set; }
 
-        public Guid? CostCenterId { get; set; }
-        public string? CostCenterName { get; set; }
-        public string? CostCenterCode { get; set; }
         public CostCenterInformation? CostCenterInformation { get; set; }
     }
 }
