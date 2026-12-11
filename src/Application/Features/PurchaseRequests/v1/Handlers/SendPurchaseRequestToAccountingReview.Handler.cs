@@ -104,7 +104,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 purchaseRequest.AccountingReview.SentByUserId = access.User.Id;
                 purchaseRequest.AccountingReview.Comments = request.Comments;
                 purchaseRequest.AccountingReview.SentToReviewAt = DateOnly.FromDateTime(NicaraguaTime.Now());
-                await _unitOfWork.PurchaseRequestsReviewedAccounting.UpdateAsync(purchaseRequest.AccountingReview);
             }
             else
             {
@@ -113,7 +112,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             }
 
             purchaseRequest.RequestStatus = PurchaseRequestStatus.Revision;
-            await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
 
             #region Obtener perfil del usuario que ha realizado la solicitud.
 

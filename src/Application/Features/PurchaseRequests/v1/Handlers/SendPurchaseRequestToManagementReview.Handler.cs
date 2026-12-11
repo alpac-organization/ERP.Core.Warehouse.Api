@@ -133,7 +133,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                     purchaseRequest.ManagementReview.SentByUserId = access.User.Id;
                     purchaseRequest.ManagementReview.Comments = request.Comments;
                     purchaseRequest.ManagementReview.SentToReviewAt = DateOnly.FromDateTime(NicaraguaTime.Now());
-                    await _unitOfWork.PurchaseRequestsReviewedManagement.UpdateAsync(purchaseRequest.ManagementReview);
                 }
                 else
                 {
@@ -142,12 +141,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 }
 
                 requisitionPending.Status = AccountingReviewStatus.Approved;
-                await _unitOfWork.PurchaseRequestsReviewedAccounting.UpdateAsync(requisitionPending);
             }
             else
             {
                 requisitionPending.Status = AccountingReviewStatus.Rejected;
-                await _unitOfWork.PurchaseRequestsReviewedAccounting.UpdateAsync(requisitionPending);
             }
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);

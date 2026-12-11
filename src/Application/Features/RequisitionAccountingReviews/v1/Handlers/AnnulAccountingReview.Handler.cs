@@ -86,8 +86,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.RequisitionAccountingRevie
 
             await AnnulItemsAndQuotationsAsync(purchaseRequest, now);
 
-            await _unitOfWork.PurchaseRequestsReviewedAccounting.UpdateAsync(accountingReview);
-            await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;

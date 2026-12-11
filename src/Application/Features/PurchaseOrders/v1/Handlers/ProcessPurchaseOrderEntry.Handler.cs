@@ -99,7 +99,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
             await _unitOfWork.InventoryEntries.RegisterInventoryEntry(inventoryEntryEntity);
 
             purchaseOrder.Status = PurchaseOrderStatus.Generated;
-            await _unitOfWork.PurchaseOrders.UpdateAsync(purchaseOrder);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 

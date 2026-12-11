@@ -77,7 +77,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.RequisitionManagementRevie
             {
                 purchaseRequest.AccountingReview.Status = isQuotationOnly ? AccountingReviewStatus.Returned : AccountingReviewStatus.Rejected;
                 purchaseRequest.AccountingReview.DeletedAt = now;
-                await _unitOfWork.PurchaseRequestsReviewedAccounting.UpdateAsync(purchaseRequest.AccountingReview);
             }
 
             purchaseRequest.RequestStatus = isQuotationOnly ? PurchaseRequestStatus.Approved : PurchaseRequestStatus.Rejected;
@@ -94,8 +93,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.RequisitionManagementRevie
 
             await AnnulItemsAndQuotationsAsync(purchaseRequest, now, cancellationToken);
 
-            await _unitOfWork.PurchaseRequestsReviewedManagement.UpdateAsync(managementReview);
-            await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;

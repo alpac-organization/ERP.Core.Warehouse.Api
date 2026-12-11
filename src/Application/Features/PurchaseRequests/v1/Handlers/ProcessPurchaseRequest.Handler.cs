@@ -81,8 +81,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
 
                     historyList.Add(entry);
                     purchaseRequest.AdditionalData = JsonSerializer.Serialize(historyList, JsonOptions);
-
-                    await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
                     break;
                 }
                 case PurchaseRequestStatus.Rejected:
@@ -132,8 +130,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
 
                     historyList.Add(entry);
                     purchaseRequest.AdditionalData = JsonSerializer.Serialize(historyList, JsonOptions);
-
-                    await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
                     break;
                 }
                 case PurchaseRequestStatus.Canceled:
@@ -164,8 +160,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
 
                     historyList.Add(entry);
                     purchaseRequest.AdditionalData = JsonSerializer.Serialize(historyList, JsonOptions);
-
-                    await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
                     break;
                 }
                 default:
