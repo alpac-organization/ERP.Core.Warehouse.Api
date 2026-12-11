@@ -170,26 +170,28 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
 
             stats.TotalsInPlant = await accumulated
                 .Where(r => r.ReceptionTransport.TransportUnit == TransportUnit.Van &&
-                            (r.ReceptionTransport.VehicleExitDate == null ||
-                             r.ReceptionTransport.VehicleExitDate > targetDateOnly))
+                            (r.ReceptionTransport.VehicleExit == null ||
+                             r.ReceptionTransport.VehicleExit >= dayEnd))
                 .CountAsync(cancellationToken);
 
             stats.TotalDispatched = await filteredQuery
                 .Where(r => r.CreatedAt < dayEnd &&
                             r.ReceptionTransport.TransportUnit == TransportUnit.Van &&
-                            r.ReceptionTransport.VehicleExitDate == targetDateOnly)
+                            r.ReceptionTransport.VehicleExit >= dayStart &&
+                            r.ReceptionTransport.VehicleExit < dayEnd)
                 .CountAsync(cancellationToken);
 
             stats.ContainersOnSite = await accumulated
                 .Where(r => r.ReceptionTransport.TransportUnit == TransportUnit.Container &&
-                            (r.ReceptionTransport.ContainerExitDate == null ||
-                             r.ReceptionTransport.ContainerExitDate > targetDateOnly))
+                            (r.ReceptionTransport.ContainerExit == null ||
+                             r.ReceptionTransport.ContainerExit >= dayEnd))
                 .CountAsync(cancellationToken);
 
             stats.ContainersDispatched = await filteredQuery
                 .Where(r => r.CreatedAt < dayEnd &&
                             r.ReceptionTransport.TransportUnit == TransportUnit.Container &&
-                            r.ReceptionTransport.ContainerExitDate == targetDateOnly)
+                            r.ReceptionTransport.ContainerExit >= dayStart &&
+                            r.ReceptionTransport.ContainerExit < dayEnd)
                 .CountAsync(cancellationToken);
 
             return stats;

@@ -10,9 +10,39 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Valid
         {
             RuleFor(x => x.GeneralInformation)
                 .NotNull();
-            
+
             RuleFor(x => x.TransportInformation)
                 .NotNull();
+
+            When(x => x.TransportInformation is not null, () =>
+            {
+                RuleFor(x => x.TransportInformation.TransportUnit)
+                    .IsInEnum()
+                    .WithMessage("El tipo de unidad de transporte no es válido.");
+
+                RuleFor(x => x.TransportInformation.DriverName)
+                    .NotEmpty()
+                    .WithMessage("El nombre del conductor es requerido.");
+
+                RuleFor(x => x.TransportInformation.DriverLicense)
+                    .NotEmpty()
+                    .WithMessage("La licencia del conductor es requerida.");
+
+                RuleFor(x => x.TransportInformation.VehiclePlateNumber)
+                    .NotEmpty()
+                    .WithMessage("La placa del vehículo es requerida.");
+
+                When(x => x.TransportInformation.TransportUnit != TransportUnit.Vehicle, () =>
+                {
+                    RuleFor(x => x.TransportInformation.TransportCompany)
+                        .NotEmpty()
+                        .WithMessage("La empresa de transporte es requerida para este tipo de unidad.");
+
+                    RuleFor(x => x.GeneralInformation.SealNumber)
+                        .NotEmpty()
+                        .WithMessage("El marchamo/precinto es requerido para este tipo de unidad.");
+                });
+            });
 
             // Tipo de documento: DUCA
             When(x => x.GeneralInformation.DocumentType == DocumentType.DUCA, () =>

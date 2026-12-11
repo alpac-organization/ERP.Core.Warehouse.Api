@@ -12,8 +12,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Dtos
         public string CountryOfOrigin { get; set; } = null!;
         public string SealNumber { get; set; } = null!;
         public DocumentType DocumentType { get; set; }
-        public DateOnly? VehicleExitDate { get; set; }
-        public DateOnly? ContainerExitDate { get; set; }
+        public DateTime? VehicleExit { get; set; }
+        public DateTime? ContainerExit { get; set; }
 
         public class Stats
         {
