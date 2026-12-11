@@ -96,6 +96,17 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     "ERP:PURCHASE_ORDER_CODE_REQUIRED");
             }
 
+            var isOperationalRequisition =
+                purchaseOrder.PurchaseRequest.RequestType == PurchaseRequestType.Requisition &&
+                purchaseOrder.PurchaseRequest.Destination == DestinationRequest.ServiceOrder;
+
+            if (isOperationalRequisition && purchaseOrder.Status == PurchaseOrderStatus.Pending)
+            {
+                return _errorManager.ThrowBadRequest<PurchaseOrderReportDto>(
+                    "Debe procesar la orden de compra antes de generar el documento.",
+                    "ERP:PURCHASE_ORDER_NOT_PROCESSED");
+            }
+
             var header = mapper.Map<PurchaseOrderTemplateDto>(purchaseOrder);
             var supplierQuotations = PurchaseOrderReportLines.AcceptedQuotations(purchaseOrder);
             var proformaNumber = supplierQuotations

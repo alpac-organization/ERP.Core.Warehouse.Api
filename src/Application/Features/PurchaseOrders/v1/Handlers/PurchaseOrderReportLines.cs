@@ -48,6 +48,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                 .ToDictionary(item => item.Id);
 
             return purchaseOrder.PurchaseOrderItems
+                .Where(orderItem => orderItem.DeletedAt == null)
                 .Select(orderItem =>
                 {
                     Quotation? quotation = null;
@@ -60,25 +61,24 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
 
                     var quantity = orderItem.Quantity;
                     var unitPrice = orderItem.UnitPrice;
-                    var priceTotal = quotation?.PriceTotal ?? quantity * unitPrice;
-                    var iva = quotation?.Iva ?? 0m;
                     var lineCurrency = quotation is null ? Currency.NIO : LineCurrency(quotation);
 
                     if (documentCurrency == Currency.NIO && lineCurrency == Currency.USD)
                     {
                         unitPrice = RoundMoney(unitPrice * exchangeRate);
-                        priceTotal = RoundMoney(unitPrice * quantity);
-                        var isTaxExempt = orderItem.Product?.IsTaxExempt
-                            ?? requestItem?.Product?.IsTaxExempt
-                            ?? false;
-                        var supplierConstitutionType = quotation?.Supplier?.ConstitutionType
-                            ?? purchaseOrder.Supplier?.ConstitutionType;
-                        iva = RoundMoney(purchaseTaxService.CalculateIva(
-                            priceTotal,
-                            isTaxExempt,
-                            rates,
-                            supplierConstitutionType));
                     }
+
+                    var priceTotal = RoundMoney(quantity * unitPrice);
+                    var isTaxExempt = orderItem.Product?.IsTaxExempt
+                        ?? requestItem?.Product?.IsTaxExempt
+                        ?? false;
+                    var supplierConstitutionType = quotation?.Supplier?.ConstitutionType
+                        ?? purchaseOrder.Supplier?.ConstitutionType;
+                    var iva = RoundMoney(purchaseTaxService.CalculateIva(
+                        priceTotal,
+                        isTaxExempt,
+                        rates,
+                        supplierConstitutionType));
 
                     return new PurchaseOrderReportItemDto
                     {

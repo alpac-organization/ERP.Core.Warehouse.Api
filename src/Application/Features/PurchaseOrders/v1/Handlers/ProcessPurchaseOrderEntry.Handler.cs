@@ -40,13 +40,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                 .Include(order => order.PurchaseOrderItems)
                     .ThenInclude(item => item.Product)
                 .Where(order => order.IsActive)
-                .Where(order => order.Status == PurchaseOrderStatus.Pending)
+                .Where(order => order.Status == PurchaseOrderStatus.Processed)
                 .Where(order => order.Id == request.PurchaseOrderId)
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (purchaseOrder is null)
             {
-                return  _errorManager.ThrowBadRequest<Unit>("La orden de compra seleccionada no existe, o no se encuentra en estado pendiente", "ERP:01");
+                return  _errorManager.ThrowBadRequest<Unit>("La orden de compra seleccionada no existe o aún no ha sido procesada.", "ERP:01");
             }
 
             if (purchaseOrder.PurchaseRequest is null ||

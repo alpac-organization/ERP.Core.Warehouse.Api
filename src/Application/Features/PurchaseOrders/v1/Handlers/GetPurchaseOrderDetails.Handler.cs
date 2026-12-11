@@ -95,6 +95,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                 .ToDictionary(group => group.Key, group => group.First());
 
             return purchaseOrder.PurchaseOrderItems
+                .Where(orderItem => orderItem.DeletedAt == null)
                 .Select(orderItem => new PurchaseOrderDetailItemDto
                 {
                     PurchaseOrderItemId = orderItem.Id,
