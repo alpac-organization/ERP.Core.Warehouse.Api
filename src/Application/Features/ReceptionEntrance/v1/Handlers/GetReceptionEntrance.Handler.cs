@@ -116,7 +116,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
             if (!string.IsNullOrWhiteSpace(request.ContainerNumber))
             {
                 query = query.Where(reception =>
-                    reception.ContainerNumber.Contains(request.ContainerNumber));
+                    reception.ContainerNumber != null && reception.ContainerNumber.Contains(request.ContainerNumber));
             }
 
             if (!string.IsNullOrWhiteSpace(request.ReceptionCode))

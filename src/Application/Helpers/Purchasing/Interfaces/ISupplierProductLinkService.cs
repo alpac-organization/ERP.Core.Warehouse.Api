@@ -16,7 +16,7 @@ namespace ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Interfaces
 
         decimal? ResolveQuotationUnitPrice(
             SupplierProduct supplierProduct,
-            int quantity,
+            decimal quantity,
             DateOnly quoteDate,
             IPurchaseTaxService purchaseTaxService,
             decimal? requestPriceUnit = null,
