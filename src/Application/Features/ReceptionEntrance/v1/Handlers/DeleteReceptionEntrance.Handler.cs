@@ -66,10 +66,7 @@ public class DeleteReceptionEntranceHandler(IUnitOfWork _unitOfWork, IErrorManag
         receptionEntrance.IsActive = false;
         receptionEntrance.DeletedAt = now;
 
-        if (receptionEntrance.ReceptionTransport is not null)
-        {
-            receptionEntrance.ReceptionTransport.DeletedAt = now;
-        }
+        receptionEntrance.ReceptionTransport?.DeletedAt = now;
 
         foreach (var order in receptionEntrance.OperationalOrders.Where(o => o.DeletedAt == null))
         {

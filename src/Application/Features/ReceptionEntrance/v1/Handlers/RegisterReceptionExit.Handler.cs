@@ -12,6 +12,24 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
 public class RegisterReceptionExitHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager)
     : BaseValidatorHandler<RegisterReceptionExitCommand, bool>(_unitOfWork, _errorManager)
 {
+    private static readonly TimeZoneInfo NicaraguaZone =
+        TimeZoneInfo.CreateCustomTimeZone("Nicaragua", TimeSpan.FromHours(-6), "Nicaragua", "Nicaragua");
+
+    /// <summary>
+    /// Convierte la hora local Nicaragua enviada por el usuario a un instante UTC tal que,
+    /// tras ApplyNicaraguaTime() en SaveChanges, se persista exactamente el valor original.
+    /// </summary>
+    private static DateTime NormalizeExitAt(DateTime? exitAt)
+    {
+        if (!exitAt.HasValue)
+        {
+            return DateTime.UtcNow;
+        }
+
+        var local = DateTime.SpecifyKind(exitAt.Value, DateTimeKind.Unspecified);
+        var utcInstant = TimeZoneInfo.ConvertTimeToUtc(local, NicaraguaZone);
+        return DateTime.SpecifyKind(utcInstant, DateTimeKind.Utc);
+    }
     public override async Task<bool> Handle(RegisterReceptionExitCommand request, CancellationToken cancellationToken)
     {
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, cancellationToken);
@@ -69,7 +87,7 @@ public class RegisterReceptionExitHandler(IUnitOfWork _unitOfWork, IErrorManager
             target = "Vehicle";
         }
 
-        var now = DateTime.UtcNow;
+        var exitAt = NormalizeExitAt(request.ExitAt);
         var exitVehicle = target.Equals("Vehicle", StringComparison.OrdinalIgnoreCase) || target.Equals("Both", StringComparison.OrdinalIgnoreCase);
         var exitContainer = target.Equals("Container", StringComparison.OrdinalIgnoreCase) || target.Equals("Both", StringComparison.OrdinalIgnoreCase);
 
@@ -89,12 +107,12 @@ public class RegisterReceptionExitHandler(IUnitOfWork _unitOfWork, IErrorManager
 
         if (exitVehicle)
         {
-            transport.VehicleExit = now;
+            transport.VehicleExit = exitAt;
         }
 
         if (exitContainer)
         {
-            transport.ContainerExit = now;
+            transport.ContainerExit = exitAt;
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);

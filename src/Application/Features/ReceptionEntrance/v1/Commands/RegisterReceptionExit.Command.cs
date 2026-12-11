@@ -14,4 +14,10 @@ public class RegisterReceptionExitCommand : BaseRequest, IRequest<bool>
     /// Obligatorio para Container/ReeferCargo (puede ser ambos a la vez). Para Van/Vehicle se asume Vehicle.
     /// </summary>
     public string? ExitTarget { get; set; }
+
+    /// <summary>
+    /// Fecha/hora de salida (hora local Nicaragua) registrada por el usuario.
+    /// Opcional: si no se envía, se usa la hora actual del servidor.
+    /// </summary>
+    public DateTime? ExitAt { get; set; }
 }

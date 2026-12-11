@@ -15,5 +15,12 @@ public class RegisterReceptionExitValidator : AbstractValidator<RegisterReceptio
                 .Must(t => AllowedTargets.Contains(t, StringComparer.OrdinalIgnoreCase))
                 .WithMessage("El objetivo de salida debe ser 'Vehicle', 'Container' o 'Both'.");
         });
+
+        When(x => x.ExitAt.HasValue, () =>
+        {
+            RuleFor(x => x.ExitAt!.Value)
+                .Must(d => d != default)
+                .WithMessage("La fecha/hora de salida no es válida.");
+        });
     }
 }
