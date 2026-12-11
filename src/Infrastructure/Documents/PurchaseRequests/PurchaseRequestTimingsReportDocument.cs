@@ -31,7 +31,7 @@ public sealed class PurchaseRequestTimingsReportDocument(
             page.Size(PageSizes.A4.Landscape());
             page.MarginHorizontal(10, Unit.Millimetre);
             page.MarginVertical(10, Unit.Millimetre);
-            page.DefaultTextStyle(x => x.FontSize(7.2f).FontColor(TextDark));
+            page.DefaultTextStyle(x => x.FontSize(7.5f).FontColor(TextDark));
 
             page.Header().PaddingBottom(6).BorderBottom(1.5f).BorderColor(SectionBarBg).PaddingBottom(6).Row(row =>
             {
@@ -47,7 +47,7 @@ public sealed class PurchaseRequestTimingsReportDocument(
                 {
                     header.Spacing(2);
                     header.Item().AlignCenter().Text(branding.CompanyName).Bold().FontSize(13).FontColor(SectionBarBg);
-                    header.Item().AlignCenter().Text("Monitoreo de Tiempos de Requisiciones y Solicitudes de Compra").Bold().FontSize(10.5f).FontColor(TextDark);
+                    header.Item().AlignCenter().Text("Monitoreo de Tiempos por Solicitud de Compra (Hora Nicaragua)").Bold().FontSize(10.5f).FontColor(TextDark);
                     header.Item().PaddingTop(1).AlignCenter().Text(BuildSubtitle()).FontSize(8f).FontColor(TextMuted);
                 });
 
@@ -56,15 +56,28 @@ public sealed class PurchaseRequestTimingsReportDocument(
 
             page.Content().PaddingTop(8).Column(col =>
             {
-                col.Spacing(8);
+                col.Spacing(10);
                 col.Item().Element(ComposeSummaryCards);
-                col.Item().Element(ComposeDetailTable);
+
+                if (report.Items.Count == 0)
+                {
+                    col.Item().PaddingVertical(24).AlignCenter()
+                        .Text("No se encontraron solicitudes de compra para los filtros seleccionados.")
+                        .Italic().FontSize(9).FontColor(TextMuted);
+                }
+                else
+                {
+                    foreach (var item in report.Items)
+                    {
+                        col.Item().ShowEntire().Element(c => ComposeRequestCard(c, item));
+                    }
+                }
             });
 
             page.Footer().PaddingTop(6).BorderTop(0.5f).BorderColor(BorderHex).Row(row =>
             {
                 var genBy = string.IsNullOrWhiteSpace(report.GeneratedBy) ? "Sistema" : report.GeneratedBy;
-                row.RelativeItem().Text($"Generado por: {genBy}  |  Fecha: {report.GeneratedAt:dd/MM/yyyy HH:mm}")
+                row.RelativeItem().Text($"Generado por: {genBy}  |  Fecha (Hora Nicaragua): {report.GeneratedAt:dd/MM/yyyy HH:mm}")
                     .FontSize(7).FontColor("#64748B");
 
                 row.ConstantItem(120).AlignRight().Text(text =>
@@ -107,11 +120,11 @@ public sealed class PurchaseRequestTimingsReportDocument(
         {
             row.Spacing(6);
             ComposeKpiCard(row.RelativeItem(), "Total Solicitudes", report.TotalRequests.ToString());
-            ComposeKpiCard(row.RelativeItem(), "Prom. Aprob. Jefe", FormatAvg(report.AvgBossApprovalHours));
-            ComposeKpiCard(row.RelativeItem(), "Prom. Cotización", FormatAvg(report.AvgQuotationHours));
-            ComposeKpiCard(row.RelativeItem(), "Prom. Contabilidad", FormatAvg(report.AvgAccountingReviewHours));
-            ComposeKpiCard(row.RelativeItem(), "Prom. Gerencia", FormatAvg(report.AvgManagementReviewHours));
-            ComposeKpiCard(row.RelativeItem(), "Prom. Proc. OC", FormatAvg(report.AvgPurchaseOrderProcessHours));
+            ComposeKpiCard(row.RelativeItem(), "Prom. Aprob. Jefe", FormatAvg(report.AvgBossDecisionHours));
+            ComposeKpiCard(row.RelativeItem(), "Prom. Cotiz. → Contab.", FormatAvg(report.AvgQuotationToAccountingHours));
+            ComposeKpiCard(row.RelativeItem(), "Prom. Contab. → Gerencia", FormatAvg(report.AvgAccountingToManagementHours));
+            ComposeKpiCard(row.RelativeItem(), "Prom. Gerencia → OC", FormatAvg(report.AvgManagementToPurchaseOrderHours));
+            ComposeKpiCard(row.RelativeItem(), "Prom. Proceso OC", FormatAvg(report.AvgPurchaseOrderProcessHours));
             ComposeKpiCard(row.RelativeItem(), "Prom. Ciclo Total", FormatAvg(report.AvgTotalCycleHours), highlight: true);
         });
     }
@@ -132,121 +145,155 @@ public sealed class PurchaseRequestTimingsReportDocument(
             });
     }
 
-    private void ComposeDetailTable(IContainer container)
+    private void ComposeRequestCard(IContainer container, PurchaseRequestTimingItemDto item)
     {
-        if (report.Items.Count == 0)
-        {
-            container.PaddingVertical(24).AlignCenter()
-                .Text("No se encontraron solicitudes de compra para los filtros seleccionados.")
-                .Italic().FontSize(9).FontColor(TextMuted);
-            return;
-        }
-
-        container.Table(table =>
-        {
-            table.ColumnsDefinition(cols =>
+        container
+            .Border(0.75f)
+            .BorderColor(BorderHex)
+            .Column(card =>
             {
-                cols.RelativeColumn(1.4f); // Código
-                cols.RelativeColumn(1.0f); // Fecha
-                cols.RelativeColumn(1.0f); // Tipo
-                cols.RelativeColumn(1.0f); // Prioridad
-                cols.RelativeColumn(1.1f); // Estado
-                cols.RelativeColumn(1.4f); // Área / Sucursal
-                cols.RelativeColumn(1.1f); // Aprob. Jefe
-                cols.RelativeColumn(1.1f); // Cotización
-                cols.RelativeColumn(1.1f); // Contabilidad
-                cols.RelativeColumn(1.1f); // Gerencia
-                cols.RelativeColumn(1.1f); // Proc. OC
-                cols.RelativeColumn(1.1f); // Total
-            });
-
-            table.Header(header =>
-            {
-                header.Cell().ColumnSpan(12)
+                // Encabezado de la solicitud
+                card.Item()
                     .Background(SectionBarBg)
-                    .Border(0.5f).BorderColor(SectionBarBg)
-                    .PaddingVertical(4).PaddingHorizontal(6)
-                    .Text($"Detalle de Tiempos por Solicitud ({report.Items.Count} registros)")
-                    .Bold().FontSize(8.2f).FontColor(Colors.White);
+                    .PaddingVertical(4.5f)
+                    .PaddingHorizontal(8)
+                    .Row(header =>
+                    {
+                        header.RelativeItem().Text(t =>
+                        {
+                            t.Span(item.Code).Bold().FontSize(8.5f).FontColor(Colors.White);
+                            t.Span($"   ·   {item.RequestType} ({item.DestinationLabel})").FontSize(7.5f).FontColor("#E2E8F0");
+                            t.Span($"   ·   Prioridad: {item.PriorityLevel}").FontSize(7.5f).FontColor("#E2E8F0");
+                            t.Span($"   ·   Estado: {item.Status}").Bold().FontSize(7.5f).FontColor(Colors.White);
+                        });
 
-                string[] headers =
-                [
-                    "Código",
-                    "Fecha",
-                    "Tipo",
-                    "Prioridad",
-                    "Estado",
-                    "Área / Sucursal",
-                    "Aprob. Jefe",
-                    "Cotización",
-                    "Contabilidad",
-                    "Gerencia",
-                    "Proc. OC",
-                    "Ciclo Total"
-                ];
+                        header.ConstantItem(145).AlignRight().Text(t =>
+                        {
+                            t.Span("Ciclo total: ").FontSize(7.5f).FontColor("#E2E8F0");
+                            t.Span(item.TotalCycleLabel).Bold().FontSize(8.5f).FontColor(Colors.White);
+                        });
+                    });
 
-                for (var i = 0; i < headers.Length; i++)
+                // Sub-barra de metadatos
+                card.Item()
+                    .Background(SubtotalBg)
+                    .BorderBottom(0.5f).BorderColor(BorderHex)
+                    .PaddingVertical(3)
+                    .PaddingHorizontal(8)
+                    .Row(meta =>
+                    {
+                        meta.RelativeItem().Text($"Solicitante: {item.RequestedBy}").FontSize(7f).FontColor(TextDark);
+                        meta.RelativeItem().Text($"Área: {item.AreaName}").FontSize(7f).FontColor(TextDark);
+                        meta.RelativeItem().Text($"Sucursal: {item.BranchName}").FontSize(7f).FontColor(TextDark);
+                        meta.ConstantItem(150).AlignRight().Text($"Creada: {FormatDateTime(item.CreatedAt)}").FontSize(7f).FontColor(TextDark);
+                    });
+
+                // Tabla de las 5 etapas medidas por separado
+                card.Item().Table(table =>
                 {
-                    var cell = header.Cell()
-                        .Background(HeaderBg)
-                        .Border(0.5f).BorderColor(BorderHex)
-                        .PaddingVertical(4).PaddingHorizontal(4);
+                    table.ColumnsDefinition(cols =>
+                    {
+                        cols.RelativeColumn(3.2f); // Etapa
+                        cols.RelativeColumn(1.4f); // Inicio
+                        cols.RelativeColumn(1.4f); // Fin
+                        cols.RelativeColumn(1.2f); // Tiempo
+                    });
 
-                    if (i >= 6)
-                        cell.AlignCenter().Text(headers[i]).Bold().FontSize(7f);
-                    else
-                        cell.AlignLeft().Text(headers[i]).Bold().FontSize(7f);
-                }
+                    table.Header(header =>
+                    {
+                        HeaderCell(header.Cell(), "Etapa del Proceso", alignCenter: false);
+                        HeaderCell(header.Cell(), "Inicio (Hora NIC)", alignCenter: true);
+                        HeaderCell(header.Cell(), "Fin (Hora NIC)", alignCenter: true);
+                        HeaderCell(header.Cell(), "Tiempo Medido", alignCenter: true);
+                    });
+
+                    var stage1End = item.BossDecisionAt.HasValue
+                        ? (item.BossDecisionDateOnly
+                            ? $"{item.BossDecisionAt.Value:dd/MM/yyyy} (sin hora)"
+                            : FormatDateTime(item.BossDecisionAt.Value))
+                        : "—";
+
+                    StageRow(
+                        table,
+                        false,
+                        $"1. Creación → {item.BossDecisionAction}",
+                        FormatDateTime(item.CreatedAt),
+                        stage1End,
+                        item.BossDecisionLabel);
+
+                    StageRow(
+                        table,
+                        true,
+                        "2. Aprobación Jefe → Cotización enviada a Revisión Contable",
+                        stage1End,
+                        FormatDateTime(item.AccountingSentAt),
+                        item.QuotationToAccountingLabel);
+
+                    StageRow(
+                        table,
+                        false,
+                        "3. Revisión Contable → Aprobación y Envío a Gerencia",
+                        FormatDateTime(item.AccountingSentAt),
+                        FormatDateTime(item.ManagementSentAt),
+                        item.AccountingToManagementLabel);
+
+                    StageRow(
+                        table,
+                        true,
+                        "4. Envío a Gerencia → Creación de Orden de Compra",
+                        FormatDateTime(item.ManagementSentAt),
+                        FormatDateTime(item.PurchaseOrderCreatedAt),
+                        item.ManagementToPurchaseOrderLabel);
+
+                    StageRow(
+                        table,
+                        false,
+                        item.Stage5Name,
+                        FormatDateTime(item.PurchaseOrderCreatedAt),
+                        FormatDateTime(item.PurchaseOrderProcessedAt),
+                        item.PurchaseOrderProcessLabel);
+                });
             });
-
-            for (var i = 0; i < report.Items.Count; i++)
-            {
-                var item = report.Items[i];
-                var bg = i % 2 == 1 ? AltRowBg : "#FFFFFF";
-
-                CellLeft(table, bg, item.Code, bold: true);
-                CellLeft(table, bg, item.CreatedAt.ToString("dd/MM/yyyy"));
-                CellLeft(table, bg, item.RequestType);
-                CellLeft(table, bg, item.PriorityLevel);
-                CellLeft(table, bg, item.Status);
-                CellLeft(table, bg, $"{item.AreaName}\n{item.BranchName}");
-                CellCenter(table, bg, item.BossApprovalLabel);
-                CellCenter(table, bg, item.QuotationLabel);
-                CellCenter(table, bg, item.AccountingReviewLabel);
-                CellCenter(table, bg, item.ManagementReviewLabel);
-                CellCenter(table, bg, item.PurchaseOrderProcessLabel);
-                CellCenter(table, bg, item.TotalCycleLabel, bold: true);
-            }
-        });
     }
 
-    private static void CellLeft(TableDescriptor table, string bg, string text, bool bold = false)
+    private void HeaderCell(IContainer cell, string text, bool alignCenter)
     {
-        var cell = table.Cell()
-            .Background(bg)
-            .Border(0.5f).BorderColor(BorderHex)
-            .PaddingVertical(3.5f).PaddingHorizontal(4)
-            .AlignMiddle().AlignLeft();
+        var styled = cell
+            .Background(HeaderBg)
+            .BorderBottom(0.5f).BorderColor(BorderHex)
+            .PaddingVertical(3).PaddingHorizontal(6);
 
-        if (bold)
-            cell.Text(text).Bold().FontSize(7f);
+        if (alignCenter)
+            styled.AlignCenter().Text(text).Bold().FontSize(7f);
         else
-            cell.Text(text).FontSize(7f);
+            styled.AlignLeft().Text(text).Bold().FontSize(7f);
     }
 
-    private static void CellCenter(TableDescriptor table, string bg, string text, bool bold = false)
+    private static void StageRow(
+        TableDescriptor table,
+        bool isAlt,
+        string stageName,
+        string startText,
+        string endText,
+        string durationText)
     {
-        var cell = table.Cell()
-            .Background(bg)
-            .Border(0.5f).BorderColor(BorderHex)
-            .PaddingVertical(3.5f).PaddingHorizontal(4)
-            .AlignMiddle().AlignCenter();
+        var bg = isAlt ? AltRowBg : "#FFFFFF";
 
-        if (bold)
-            cell.Text(text).Bold().FontSize(7f);
-        else
-            cell.Text(text).FontSize(7f);
+        table.Cell().Background(bg).BorderBottom(0.5f).BorderColor(BorderHex)
+            .PaddingVertical(3).PaddingHorizontal(6).AlignLeft().Text(stageName).FontSize(7.2f);
+
+        table.Cell().Background(bg).BorderBottom(0.5f).BorderColor(BorderHex)
+            .PaddingVertical(3).PaddingHorizontal(6).AlignCenter().Text(startText).FontSize(7f).FontColor(TextMuted);
+
+        table.Cell().Background(bg).BorderBottom(0.5f).BorderColor(BorderHex)
+            .PaddingVertical(3).PaddingHorizontal(6).AlignCenter().Text(endText).FontSize(7f).FontColor(TextMuted);
+
+        table.Cell().Background(bg).BorderBottom(0.5f).BorderColor(BorderHex)
+            .PaddingVertical(3).PaddingHorizontal(6).AlignCenter().Text(durationText).Bold().FontSize(7.3f);
     }
+
+    private static string FormatDateTime(DateTime? value) =>
+        value.HasValue ? value.Value.ToString("dd/MM/yyyy HH:mm") : "—";
 
     private static string FormatAvg(double? hours) =>
         GetPurchaseRequestTimingsReportPdfHandler.FormatDuration(hours);
