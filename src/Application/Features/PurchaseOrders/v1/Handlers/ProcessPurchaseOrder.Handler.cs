@@ -103,7 +103,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                             reviewToUpdate.ReviewedByUserId = reviewerUserId;
                             reviewToUpdate.Comments = request.Comments;
                             reviewToUpdate.Status = ManagementReviewStatus.Approved;
-                            await _unitOfWork.PurchaseRequestsReviewedManagement.UpdateAsync(reviewToUpdate);
 
                             var usedPurchaseOrderCodes = await LoadExistingPurchaseOrderCodesAsync(purchaseRequestId, token);
                             var usedPaymentRequestCodes = request.GeneratePaymentRequest
@@ -189,7 +188,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                             }
 
                             purchaseRequest.RequestStatus = PurchaseRequestStatus.Finished;
-                            await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
 
                             await _unitOfWork.SaveChangesAsync(token);
                         }, cancellationToken);
@@ -211,7 +209,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     review.ReviewedByUserId = access.User.Id;
                     review.Comments = request.Comments;
                     review.Status = ManagementReviewStatus.Rejected;
-                    await _unitOfWork.PurchaseRequestsReviewedManagement.UpdateAsync(review);
                     await _unitOfWork.SaveChangesAsync(cancellationToken);
                     return true;
                 }
