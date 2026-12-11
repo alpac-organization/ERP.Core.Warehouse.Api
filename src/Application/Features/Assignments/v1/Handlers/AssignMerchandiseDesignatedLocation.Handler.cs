@@ -233,7 +233,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
                     }
                 }
 
-                if (!IsValidPositionatingInformation(data.PositionatingInformation, assignment.MerchandiseType))
+                if (!IsValidPositionatingInformation(data.PositionatingInformation, assignment.MerchandiseType!.Value))
                 {
                     return _errorManager.ThrowBadRequest<AssignMerchandiseDesignatedLocationDto>(
                         "La información de polines no es coherente con el tipo de mercadería.",

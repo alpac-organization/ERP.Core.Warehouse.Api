@@ -42,7 +42,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Comma
     {
         public string? DriverName { get; set; }
         public string? DriverLicense { get; set; }
-        public string? Transportista { get; set; }
+        public string? TransportCompany { get; set; }
         public string? VehiclePlateNumber { get; set; }
         public string? VehicleChassisNumber { get; set; }
         public TransportUnit? TransportUnit { get; set; }

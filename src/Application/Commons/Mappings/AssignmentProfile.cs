@@ -17,10 +17,17 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.AssignmentId, opt => opt.MapFrom(src => src.Id))
                 .ForMember(dest => dest.IsAlerted, opt => opt.MapFrom(src => src.OperationalOrder.IsAlerted))
                 .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder.PoCode))
-                .ForMember(dest => dest.ReceptionCode, opt => opt.MapFrom(src => src.OperationalOrder.Reception.ReceptionCode));
+                .ForMember(dest => dest.ReceptionCode, opt => opt.MapFrom(src => src.OperationalOrder.Reception.ReceptionCode))
+                .ForMember(dest => dest.OperationalOrderConsigneeId, opt => opt.MapFrom(src => src.OperationalOrderConsigneeId));
 
             CreateMap<AssignmentOperational, AssignmentOperationalDetailsDto>()
                 .ForPath(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.Warehouse))
+                .ForMember(dest => dest.ConsigneeCustomerId, opt => opt.MapFrom(src =>
+                    src.OperationalOrderConsignee == null ? (Guid?)null : src.OperationalOrderConsignee.CustomerId))
+                .ForMember(dest => dest.ConsigneeCustomerName, opt => opt.MapFrom(src =>
+                    src.OperationalOrderConsignee != null && src.OperationalOrderConsignee.Customer != null
+                        ? src.OperationalOrderConsignee.Customer.LegalName
+                        : null))
                 .IncludeBase<AssignmentOperational, AssignmentOperationalDto>();
 
             CreateMap<AssignmentStockPlacements, AssignmentStockPlacementsInformation>()
@@ -34,13 +41,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForPath(dest => dest.AssignmentStockPlacementsInformation, opt => opt.MapFrom(src => src.AssignmentStockPlacements))
                 ;
 
-            // Get de asignamientos de maquinaria
-            CreateMap<AssignmentsMachinery, GetAssignmentMachineryDto>()
-                .ForMember(dest => dest.AssignmentMachineryId, opt => opt.MapFrom(src => src.Id))
-                .ForMember(dest => dest.CreatedByUserName, opt => opt.MapFrom(src => src.User.UserName))
-                .ForPath(dest => dest.MachineryInformation.MachineryType, opt => opt.MapFrom(src => src.Machinery.Type))
-                .ForPath(dest => dest.MachineryInformation.MachineryCode, opt => opt.MapFrom(src => src.Machinery.Code))
-                .ForPath(dest => dest.MachineryInformation.MachineryBrand, opt => opt.MapFrom(src => src.Machinery.Brand));
+
 
             // get de asignamiento de colaboradores
             CreateMap<AssignmentCollaborators, GetAssignmentCollaboratorsDto>()
@@ -74,7 +75,12 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 WarehouseId = command.WarehouseId,
                 DestinationType = command.DestinationType ?? DestinationType.Warehouse,
                 MerchandiseDescription = command.MerchandiseDescription,
+                MerchandiseQuantity = command.MerchandiseQuantity,
+                MerchandiseWeight = command.MerchandiseWeight,
+                MerchandisePackageCount = command.MerchandisePackageCount,
                 OperationalOrderId = command.OperationalOrderId,
+                // Consignatario de la DUCA que será dueño de esta mercancía/asignación.
+                OperationalOrderConsigneeId = command.OperationalOrderConsigneeId,
                 HasOutsourcedCrew = command.HasOutsourcedCrew ?? false,
                 HasOutsourcedMachinery = command.HasOutsourcedMachinery ?? false,
                 OutsourcedCrewCount = command.OutsourcedCrewCount,
@@ -82,19 +88,6 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
             };
         }
         #endregion
-
-        public static AssignmentsMachinery ToAssignmentsMachineryEntity(this Commands.AssignedMachinery command, Guid assignmentOperationalId, Guid createByUserId)
-        {
-            return new()
-            {
-                Id = Guid.NewGuid(),
-                IsActive = true,
-                Concept = command.Concept,
-                MachineryId = command.MachineryId,
-                CreatedByUserId = createByUserId,
-                AssignmentOperationalId = assignmentOperationalId
-            };
-        }
 
         public static AssignmentCollaborators ToAssignmentCollaboratorsEntity(this Commands.AssignedCollaborator command, Guid assignmentOperationalId, Guid createdByUserId)
         {
@@ -108,24 +101,6 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 AssignmentOperationalId = assignmentOperationalId,
             };
         }
-
-        #region Assign Maquinaria
-        public static List<AssignmentsMachinery> ToAssignmentsMachineryEntities(
-            this Commands.CreateAssignmentMachineryCommand command)
-        {
-            return [.. command.Machinery
-                .Distinct()
-                .Select(machineryId => new AssignmentsMachinery
-                {
-                    Id = Guid.NewGuid(),
-                    IsActive = true,
-                    Concept = command.Concept,
-                    CreatedByUserId = command.UserId,
-                    MachineryId = machineryId,
-                    AssignmentOperationalId = command.AssignmentOperationalId
-                })];
-        }
-        #endregion
 
         #region Assign Colaboradores
         public static List<AssignmentCollaborators> ToAssignmentCollaboratorsEntities(

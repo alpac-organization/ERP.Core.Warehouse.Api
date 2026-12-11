@@ -34,6 +34,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
 
             var operationalOrder = await _unitOfWork.OperationalOrders.Entities
                 .Include(po => po.Reception)
+                .Include(po => po.Consignees)
+                    .ThenInclude(c => c.Customer)
                 .Where(po => po.Id == request.OperationalOrderId)
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -46,43 +48,24 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
 
             #endregion
 
-            #region Validación de cliente
+            #region Consignatarios / cliente (flujo DUCA multi-cliente)
 
-            var customerChanged = request.CustomerId.HasValue && request.CustomerId.Value != Guid.Empty;
-
-            if (!operationalOrder.CustomerId.HasValue && !customerChanged)
+            var consigneeResult = await SyncConsigneesAsync(operationalOrder, request, cancellationToken);
+            if (!consigneeResult.IsSuccess)
             {
-                return _errorManager.ThrowBadRequest<Unit>(
-                    "Debe asignar un cliente a la orden operacional.",
-                    "ERP:CUSTOMER_REQUIRED");
-            }
-
-            if (customerChanged)
-            {
-                var customer = await _unitOfWork.Customers.Entities
-                    .Where(c => c.IsActive && c.Id == request.CustomerId!.Value)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                if (customer is null)
-                {
-                    return _errorManager.ThrowNotFound<Unit>(
-                        "El cliente seleccionado no existe en nuestros registros.",
-                        "ERP:04");
-                }
-
-                operationalOrder.CustomerId = request.CustomerId!.Value;
+                return (Unit)consigneeResult.ErrorResponse!;
             }
 
             #endregion
 
             #region Campos escalares de la orden
 
-            operationalOrder.Weight = request.MerchandiseWeight ?? operationalOrder.Weight;
-            operationalOrder.PackagesCount = request.PackageAmount ?? operationalOrder.PackagesCount;
+            operationalOrder.TotalWeight = request.MerchandiseWeight ?? operationalOrder.TotalWeight;
+            operationalOrder.TotalPackagesCount = request.PackageAmount ?? operationalOrder.TotalPackagesCount;
             operationalOrder.ShippingCompany = request.ShippingCompany ?? operationalOrder.ShippingCompany;
             operationalOrder.Sender = request.Sender ?? operationalOrder.Sender;
             operationalOrder.Description = request.Description ?? operationalOrder.Description;
-            operationalOrder.HasConsignees = request.HasConsignees ?? operationalOrder.HasConsignees;
+            // HasConsignees ya no existe en la entidad; se deriva de Consignees.
             operationalOrder.IsInTransit = request.IsInTransit ?? operationalOrder.IsInTransit;
             operationalOrder.IsAlerted = request.IsAlerted ?? operationalOrder.IsAlerted;
 
@@ -169,6 +152,117 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             #endregion
         }
 
+        #region Consignatarios
+
+        private async Task<Result> SyncConsigneesAsync(
+            OperationalOrder operationalOrder,
+            ReceptionInformationOperationalCommand request,
+            CancellationToken cancellationToken)
+        {
+            var requestedCustomerIds = (request.Consignees ?? [])
+                .Where(c => c.CustomerId != Guid.Empty)
+                .Select(c => c.CustomerId)
+                .Distinct()
+                .ToList();
+
+            var hasExistingConsignees = operationalOrder.Consignees.Any(c => c.DeletedAt == null);
+            var hasAnyCustomerSource = requestedCustomerIds.Count > 0 || hasExistingConsignees;
+
+            if (!hasAnyCustomerSource)
+            {
+                return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
+                    "Debe asignar al menos un cliente/consignatario a la orden operacional.",
+                    "ERP:CUSTOMER_REQUIRED"));
+            }
+
+            if (requestedCustomerIds.Count > 0)
+            {
+                var existingCustomers = await _unitOfWork.Customers.Entities
+                    .Where(c => c.IsActive && requestedCustomerIds.Contains(c.Id))
+                    .Select(c => new { c.Id, c.IsAgency })
+                    .ToListAsync(cancellationToken);
+
+                var missing = requestedCustomerIds.Except(existingCustomers.Select(c => c.Id)).ToList();
+                if (missing.Count > 0)
+                {
+                    return Result.Failure(_errorManager.ThrowNotFound<Unit>(
+                        "Uno o más clientes seleccionados no existen en nuestros registros.",
+                        "ERP:CUSTOMER_NOT_FOUND"));
+                }
+
+                foreach (var customerId in requestedCustomerIds)
+                {
+                    if (operationalOrder.Consignees.Any(c => c.CustomerId == customerId && c.DeletedAt == null))
+                        continue;
+
+                    var consignee = new OperationalOrderConsignee
+                    {
+                        Id = Guid.NewGuid(),
+                        OperationalOrderId = operationalOrder.Id,
+                        CustomerId = customerId
+                    };
+
+                    await _unitOfWork.OperationalOrderConsignees.RegisterConsignee(consignee);
+                    operationalOrder.Consignees.Add(consignee);
+                }
+            }
+
+            // Agencia (operativa): solo relevante cuando la facturación es por cliente.
+            if (request.AgencyId.HasValue)
+            {
+                var agencyExists = await _unitOfWork.Agencies.Entities
+                    .AnyAsync(a => a.Id == request.AgencyId.Value && a.DeletedAt == null, cancellationToken);
+                if (!agencyExists)
+                {
+                    return Result.Failure(_errorManager.ThrowNotFound<Unit>(
+                        "La agencia seleccionada no existe en nuestros registros.",
+                        "ERP:AGENCY_NOT_FOUND"));
+                }
+
+                operationalOrder.AgencyId = request.AgencyId.Value;
+            }
+
+            if (request.BillingMode.HasValue)
+                operationalOrder.BillingMode = request.BillingMode.Value;
+
+            var activeConsignees = operationalOrder.Consignees
+                .Where(c => c.DeletedAt == null)
+                .ToList();
+
+            // Validación modo por agencia: exactamente un consignatario con Customer.IsAgency = true.
+            if (operationalOrder.BillingMode == DucaBillingMode.ByAgency)
+            {
+                var agencyCustomerIds = await _unitOfWork.Customers.Entities
+                    .Where(c => activeConsignees.Select(ac => ac.CustomerId).Contains(c.Id) && c.IsAgency)
+                    .Select(c => c.Id)
+                    .ToListAsync(cancellationToken);
+
+                var agencyConsignees = activeConsignees
+                    .Where(c => agencyCustomerIds.Contains(c.CustomerId))
+                    .ToList();
+
+                if (agencyConsignees.Count != 1)
+                {
+                    return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
+                        "En modo por agencia debe existir exactamente un consignatario con IsAgency = true.",
+                        "ERP:AGENCY_CONSIGNEE_REQUIRED"));
+                }
+
+                // En modo por agencia no se usa AgencyId (la agencia se representa como consignatario).
+                operationalOrder.AgencyId = null;
+            }
+            else
+            {
+                // PerClient: AgencyId opcional (quién trajo la carga).
+            }
+
+            // HasConsignees ya no existe en la entidad; se deriva de Consignees.
+
+            return Result.Success();
+        }
+
+        #endregion
+
         #region Crear mercancías
 
         private async Task<Result> CreateMerchandisesAsync(
@@ -194,16 +288,48 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
 
             // --- Create ---
 
+            var activeConsignees = operationalOrder.Consignees
+                .Where(c => c.DeletedAt == null)
+                .ToList();
+
             foreach (var item in incoming)
             {
+                OperationalOrderConsignee? consignee = null;
+
+                if (item.ConsigneeCustomerId.HasValue && item.ConsigneeCustomerId.Value != Guid.Empty)
+                {
+                    consignee = activeConsignees.FirstOrDefault(c => c.CustomerId == item.ConsigneeCustomerId.Value);
+                    if (consignee is null)
+                    {
+                        return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
+                            "El consignatario indicado en la mercancía no pertenece a esta DUCA.",
+                            "ERP:CONSIGNEE_NOT_IN_ORDER"));
+                    }
+                }
+                else if (activeConsignees.Count == 1)
+                {
+                    // Caso actual: 1 DUCA = 1 cliente, se asocia automáticamente.
+                    consignee = activeConsignees[0];
+                }
+                else if (activeConsignees.Count > 1)
+                {
+                    return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
+                        "Debe indicar el consignatario (cliente) de cada mercancía cuando la DUCA tiene varios clientes.",
+                        "ERP:MERCHANDISE_CONSIGNEE_REQUIRED"));
+                }
+
                 var newAssignment = new AssignmentOperational
                 {
                     Id = Guid.NewGuid(),
                     IsActive = true,
                     OperationalOrderId = operationalOrder.Id,
+                    OperationalOrderConsigneeId = consignee?.Id,
                     Merchandise = item.Merchandise?.Trim(),
                     MerchandiseDescription = item.MerchandiseDescription?.Trim(),
                     HasMerchandiseDescription = !string.IsNullOrWhiteSpace(item.MerchandiseDescription),
+                    MerchandiseQuantity = item.Quantity,
+                    MerchandiseWeight = item.Weight,
+                    MerchandisePackageCount = item.PackageCount,
                     Status = AssignmentOperationalStatus.None,
                     Category = MerchandiseCategory.None,
                     DestinationType = DestinationType.None,

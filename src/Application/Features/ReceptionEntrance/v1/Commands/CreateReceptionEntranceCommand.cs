@@ -17,7 +17,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Comma
     {
         public string DriverName { get; set; } = default!;
         public string DriverLicense { get; set; } = default!;
-        public string Transportista { get; set; } = default!;
+        public string TransportCompany { get; set; } = default!;
         public string VehiclePlateNumber { get; set; } = default!;
         public string VehicleChassisNumber { get; set; } = default!;
         public TransportUnit TransportUnit { get; set; }        

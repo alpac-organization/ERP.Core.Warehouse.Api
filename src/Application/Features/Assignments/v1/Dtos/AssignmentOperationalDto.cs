@@ -16,10 +16,21 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos
         public string? Merchandise { get; set; } = null!;
         public string? MerchandiseDescription { get; set; } = null!;
 
+        public decimal? MerchandiseQuantity { get; set; }
+        public decimal? MerchandiseWeight { get; set; }
+        public decimal? MerchandisePackageCount { get; set; }
+
         public bool HasMachineryAssigned { get; set; }
         public bool HasCollaboratorsAssigned { get; set; }
         public bool HasOutsourcedCrew { get; set; }
         public bool HasOutsourcedMachinery { get; set; }
+
+        /// <summary>
+        /// Consignatario/cliente dueño de esta mercancía/asignación dentro de la DUCA.
+        /// Null en asignaciones sin clasificar o legacy.
+        /// </summary>
+        public Guid? OperationalOrderConsigneeId { get; set; }
+
         public DateTime CreatedAt { get; set; }
     }
 }
