@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -131,7 +132,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                     purchaseRequest.ManagementReview.ReviewedByUserId = null;
                     purchaseRequest.ManagementReview.SentByUserId = access.User.Id;
                     purchaseRequest.ManagementReview.Comments = request.Comments;
-                    purchaseRequest.ManagementReview.SentToReviewAt = DateOnly.FromDateTime(DateTime.UtcNow);
+                    purchaseRequest.ManagementReview.SentToReviewAt = DateOnly.FromDateTime(NicaraguaTime.Now());
                     await _unitOfWork.PurchaseRequestsReviewedManagement.UpdateAsync(purchaseRequest.ManagementReview);
                 }
                 else

@@ -93,7 +93,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 RequestStatus       = PurchaseRequestStatus.Pending,
                 
                 Id                  = Guid.NewGuid(),
-                RequestDate         = DateOnly.FromDateTime(DateTime.Now),
+                RequestDate         = DateOnly.FromDateTime(NicaraguaTime.Now()),
 
                 IsActive            = true,
                 UserRevisionId      = null,

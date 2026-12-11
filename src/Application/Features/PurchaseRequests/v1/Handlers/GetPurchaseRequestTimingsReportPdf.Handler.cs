@@ -1,7 +1,9 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Application.Commons.Utils;
+using ERP.Core.Database.Domain.Entities.Shopping;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
@@ -21,6 +23,12 @@ public sealed class GetPurchaseRequestTimingsReportPdfHandler(
     IInventoryReportsPdfService pdfService)
     : BaseValidatorHandler<GetPurchaseRequestTimingsReportPdfQuery, ReportPdfFileDto>(unitOfWork, errorManager)
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        PropertyNameCaseInsensitive = true
+    };
+
     public override async Task<ReportPdfFileDto> Handle(GetPurchaseRequestTimingsReportPdfQuery request, CancellationToken ct)
     {
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, ct);
@@ -34,6 +42,7 @@ public sealed class GetPurchaseRequestTimingsReportPdfHandler(
                 "ERP:INVALID_DATE_RANGE");
         }
 
+        // CreatedAt en BD ya está almacenado como hora Nicaragua (wall-clock Kind=Utc por AppDbContext.ApplyNicaraguaTime)
         var baseQuery = visibilityService.Apply(
                 _unitOfWork.PurchaseRequests.Entities
                     .AsNoTracking()
@@ -73,10 +82,12 @@ public sealed class GetPurchaseRequestTimingsReportPdfHandler(
             {
                 pr.Code,
                 pr.RequestType,
+                pr.Destination,
                 pr.PriorityLevel,
                 pr.RequestStatus,
                 pr.CreatedAt,
                 pr.RevisionDate,
+                pr.AdditionalData,
                 AreaName = pr.WorkArea != null ? pr.WorkArea.WorkAreaName : null,
                 BranchName = pr.Branch != null ? pr.Branch.BranchName : null,
                 RequestedBy = pr.RegistrationUser != null ? pr.RegistrationUser.Fullname : null,
@@ -86,12 +97,6 @@ public sealed class GetPurchaseRequestTimingsReportPdfHandler(
                 ManagementCreatedAt = pr.ManagementReview != null && pr.ManagementReview.DeletedAt == null
                     ? (DateTime?)pr.ManagementReview.CreatedAt
                     : null,
-                LatestQuotationAt = pr.PurchaseRequestItems
-                    .Where(i => i.DeletedAt == null)
-                    .SelectMany(i => i.Quotations)
-                    .Where(q => q.DeletedAt == null)
-                    .Select(q => (DateTime?)q.CreatedAt)
-                    .Max(),
                 FirstPurchaseOrderAt = pr.PurchaseOrders
                     .Where(po => po.DeletedAt == null)
                     .Select(po => (DateTime?)po.CreatedAt)
@@ -99,6 +104,10 @@ public sealed class GetPurchaseRequestTimingsReportPdfHandler(
                 FirstInventoryEntryAt = pr.PurchaseOrders
                     .Where(po => po.DeletedAt == null && po.InventoryEntry != null && po.InventoryEntry.DeletedAt == null)
                     .Select(po => (DateTime?)po.InventoryEntry!.CreatedAt)
+                    .Min(),
+                FirstPaymentRequestAt = pr.PurchaseOrders
+                    .Where(po => po.DeletedAt == null && po.PaymentRequest != null && po.PaymentRequest.DeletedAt == null)
+                    .Select(po => (DateTime?)po.PaymentRequest!.CreatedAt)
                     .Min(),
             })
             .ToListAsync(ct);
@@ -108,82 +117,160 @@ public sealed class GetPurchaseRequestTimingsReportPdfHandler(
         foreach (var row in rows)
         {
             var createdAt = row.CreatedAt;
+            var isOperational =
+                row.RequestType == PurchaseRequestType.Requisition &&
+                row.Destination == DestinationRequest.ServiceOrder;
 
-            // 1. Aprobación del Jefe
-            DateTime? bossApprovedAt = null;
-            double? bossHours = null;
-            if (row.RevisionDate.HasValue)
+            // 1. Creación → Aprobación / Rechazo / Anulación del Jefe
+            var (exactDecisionAt, decisionLabel) = ResolveBossDecisionFromAdditionalData(
+                row.AdditionalData,
+                row.RequestStatus);
+
+            DateTime? bossDecisionAt = exactDecisionAt;
+            var bossDecisionDateOnly = false;
+            double? bossDecisionHours = null;
+            string bossDecisionDurationLabel;
+
+            if (exactDecisionAt.HasValue)
             {
-                var revDate = row.RevisionDate.Value.ToDateTime(TimeOnly.MinValue);
+                bossDecisionHours = Math.Max(0d, (exactDecisionAt.Value - createdAt).TotalHours);
+                bossDecisionDurationLabel = FormatDuration(bossDecisionHours);
+            }
+            else if (row.RevisionDate.HasValue)
+            {
+                // Registro histórico sin hora exacta en AdditionalData: evitar inventar 00:00 que desnivela etapas
+                bossDecisionDateOnly = true;
                 var createdDateOnly = DateOnly.FromDateTime(createdAt);
-                if (row.RevisionDate.Value <= createdDateOnly)
+                var dayDiff = row.RevisionDate.Value.DayNumber - createdDateOnly.DayNumber;
+                bossDecisionAt = DateTime.SpecifyKind(
+                    row.RevisionDate.Value.ToDateTime(TimeOnly.FromDateTime(createdAt)),
+                    createdAt.Kind);
+
+                if (dayDiff <= 0)
                 {
-                    bossApprovedAt = createdAt;
-                    bossHours = 0d;
+                    bossDecisionHours = 0d;
+                    bossDecisionDurationLabel = "Mismo día";
                 }
                 else
                 {
-                    bossApprovedAt = DateTime.SpecifyKind(revDate, createdAt.Kind);
-                    bossHours = Math.Max(0d, (bossApprovedAt.Value - createdAt).TotalHours);
+                    bossDecisionHours = dayDiff * 24d;
+                    bossDecisionDurationLabel = $"{dayDiff}d (solo fecha)";
+                }
+            }
+            else
+            {
+                bossDecisionDurationLabel = "Pendiente";
+            }
+
+            var wasStoppedAtBoss = row.RequestStatus is PurchaseRequestStatus.Rejected or PurchaseRequestStatus.Canceled
+                && !row.AccountingCreatedAt.HasValue;
+
+            // 2. Aprobación del Jefe → Cotización enviada a Revisión Contable
+            DateTime? quoteStart = null;
+            if (!wasStoppedAtBoss)
+            {
+                if (exactDecisionAt.HasValue)
+                    quoteStart = exactDecisionAt.Value;
+                else if (row.RevisionDate.HasValue && row.AccountingCreatedAt.HasValue)
+                {
+                    // Si es histórico sin hora exacta y ocurrió el mismo día, partir de createdAt; si fue otro día, usar mediodía o fecha de revisión sin pasarse del fin
+                    var createdDateOnly = DateOnly.FromDateTime(createdAt);
+                    if (row.RevisionDate.Value <= createdDateOnly)
+                        quoteStart = createdAt;
+                    else
+                    {
+                        var revStart = DateTime.SpecifyKind(row.RevisionDate.Value.ToDateTime(TimeOnly.MinValue), createdAt.Kind);
+                        quoteStart = revStart <= row.AccountingCreatedAt.Value ? revStart : createdAt;
+                    }
                 }
             }
 
-            // 2. Cotización (desde aprobación del jefe hasta envío a contabilidad o última cotización)
-            var quoteStart = bossApprovedAt ?? createdAt;
-            var quoteEnd = row.AccountingCreatedAt ?? row.LatestQuotationAt;
-            double? quoteHours = quoteEnd.HasValue
-                ? Math.Max(0d, (quoteEnd.Value - quoteStart).TotalHours)
+            double? quoteToAccountingHours = quoteStart.HasValue && row.AccountingCreatedAt.HasValue
+                ? Math.Max(0d, (row.AccountingCreatedAt.Value - quoteStart.Value).TotalHours)
                 : null;
 
-            // 3. Revisión y análisis de Contabilidad / Finanzas (desde recepción contabilidad hasta envío a gerencia)
-            double? accountingHours = row.AccountingCreatedAt.HasValue && row.ManagementCreatedAt.HasValue
+            // 3. Revisión Contable → Aprobación y Envío a Gerencia
+            double? accountingToManagementHours = row.AccountingCreatedAt.HasValue && row.ManagementCreatedAt.HasValue
                 ? Math.Max(0d, (row.ManagementCreatedAt.Value - row.AccountingCreatedAt.Value).TotalHours)
                 : null;
 
-            // 4. Análisis de Gerencia (desde recepción gerencia hasta generación de orden de compra)
-            double? managementHours = row.ManagementCreatedAt.HasValue && row.FirstPurchaseOrderAt.HasValue
+            // 4. Envío a Gerencia → Creación de Orden de Compra
+            double? managementToPoHours = row.ManagementCreatedAt.HasValue && row.FirstPurchaseOrderAt.HasValue
                 ? Math.Max(0d, (row.FirstPurchaseOrderAt.Value - row.ManagementCreatedAt.Value).TotalHours)
                 : null;
 
-            // 5. Procesamiento de Orden de Compra (desde creación OC hasta entrada de inventario)
-            double? poProcessHours = row.FirstPurchaseOrderAt.HasValue && row.FirstInventoryEntryAt.HasValue
-                ? Math.Max(0d, (row.FirstInventoryEntryAt.Value - row.FirstPurchaseOrderAt.Value).TotalHours)
+            // 5. Creación de Orden de Compra → Entrada Inventario (Operacional) / Procesamiento OC (Administrativo)
+            var poProcessedAt = isOperational
+                ? row.FirstInventoryEntryAt
+                : (row.FirstPaymentRequestAt ?? row.FirstInventoryEntryAt);
+
+            double? poProcessHours = row.FirstPurchaseOrderAt.HasValue && poProcessedAt.HasValue
+                ? Math.Max(0d, (poProcessedAt.Value - row.FirstPurchaseOrderAt.Value).TotalHours)
                 : null;
 
-            // Tiempo total acumulado hasta el último hito completado
-            var lastMilestone = row.FirstInventoryEntryAt
+            // Ciclo Total (desde creación hasta el último hito completado)
+            var lastMilestone = poProcessedAt
                 ?? row.FirstPurchaseOrderAt
                 ?? row.ManagementCreatedAt
                 ?? row.AccountingCreatedAt
-                ?? row.LatestQuotationAt
-                ?? bossApprovedAt;
+                ?? exactDecisionAt;
 
             double? totalHours = lastMilestone.HasValue
                 ? Math.Max(0d, (lastMilestone.Value - createdAt).TotalHours)
-                : null;
+                : bossDecisionHours;
 
             items.Add(new PurchaseRequestTimingItemDto
             {
                 Code = row.Code ?? "—",
                 RequestType = FormatRequestType(row.RequestType),
+                DestinationLabel = isOperational ? "Operacional" : "Administrativo",
+                IsOperational = isOperational,
                 PriorityLevel = FormatPriority(row.PriorityLevel),
                 Status = FormatStatus(row.RequestStatus),
                 AreaName = row.AreaName ?? "—",
                 BranchName = row.BranchName ?? "—",
                 RequestedBy = row.RequestedBy ?? "—",
                 CreatedAt = createdAt,
-                BossApprovalHours = bossHours,
-                BossApprovalLabel = bossHours.HasValue && bossHours.Value == 0d
-                    ? "Mismo día"
-                    : FormatDuration(bossHours),
-                QuotationHours = quoteHours,
-                QuotationLabel = FormatDuration(quoteHours),
-                AccountingReviewHours = accountingHours,
-                AccountingReviewLabel = FormatDuration(accountingHours),
-                ManagementReviewHours = managementHours,
-                ManagementReviewLabel = FormatDuration(managementHours),
+
+                BossDecisionAction = decisionLabel,
+                BossDecisionAt = bossDecisionAt,
+                BossDecisionDateOnly = bossDecisionDateOnly,
+                BossDecisionHours = bossDecisionHours,
+                BossDecisionLabel = bossDecisionDurationLabel,
+
+                AccountingSentAt = row.AccountingCreatedAt,
+                QuotationToAccountingHours = quoteToAccountingHours,
+                QuotationToAccountingLabel = wasStoppedAtBoss
+                    ? "No aplica"
+                    : (quoteToAccountingHours.HasValue ? FormatDuration(quoteToAccountingHours) : "Pendiente"),
+
+                ManagementSentAt = row.ManagementCreatedAt,
+                AccountingToManagementHours = accountingToManagementHours,
+                AccountingToManagementLabel = wasStoppedAtBoss
+                    ? "No aplica"
+                    : (accountingToManagementHours.HasValue
+                        ? FormatDuration(accountingToManagementHours)
+                        : (row.AccountingCreatedAt.HasValue ? "En revisión" : "—")),
+
+                PurchaseOrderCreatedAt = row.FirstPurchaseOrderAt,
+                ManagementToPurchaseOrderHours = managementToPoHours,
+                ManagementToPurchaseOrderLabel = wasStoppedAtBoss
+                    ? "No aplica"
+                    : (managementToPoHours.HasValue
+                        ? FormatDuration(managementToPoHours)
+                        : (row.ManagementCreatedAt.HasValue ? "En análisis" : "—")),
+
+                Stage5Name = isOperational
+                    ? "5. Orden de Compra → Entrada de Inventario (Operacional)"
+                    : "5. Orden de Compra → Procesamiento OC (Administrativo)",
+                PurchaseOrderProcessedAt = poProcessedAt,
                 PurchaseOrderProcessHours = poProcessHours,
-                PurchaseOrderProcessLabel = FormatDuration(poProcessHours),
+                PurchaseOrderProcessLabel = wasStoppedAtBoss
+                    ? "No aplica"
+                    : (poProcessHours.HasValue
+                        ? FormatDuration(poProcessHours)
+                        : (row.FirstPurchaseOrderAt.HasValue ? "Pendiente" : "—")),
+
                 TotalCycleHours = totalHours,
                 TotalCycleLabel = FormatDuration(totalHours),
             });
@@ -198,10 +285,10 @@ public sealed class GetPurchaseRequestTimingsReportPdfHandler(
             StatusFilter = request.Status.HasValue ? FormatStatus(request.Status.Value) : null,
             CodeFilter = string.IsNullOrWhiteSpace(request.Code) ? null : request.Code.Trim(),
             TotalRequests = items.Count,
-            AvgBossApprovalHours = AverageOrNull(items.Select(i => i.BossApprovalHours)),
-            AvgQuotationHours = AverageOrNull(items.Select(i => i.QuotationHours)),
-            AvgAccountingReviewHours = AverageOrNull(items.Select(i => i.AccountingReviewHours)),
-            AvgManagementReviewHours = AverageOrNull(items.Select(i => i.ManagementReviewHours)),
+            AvgBossDecisionHours = AverageOrNull(items.Select(i => i.BossDecisionHours)),
+            AvgQuotationToAccountingHours = AverageOrNull(items.Select(i => i.QuotationToAccountingHours)),
+            AvgAccountingToManagementHours = AverageOrNull(items.Select(i => i.AccountingToManagementHours)),
+            AvgManagementToPurchaseOrderHours = AverageOrNull(items.Select(i => i.ManagementToPurchaseOrderHours)),
             AvgPurchaseOrderProcessHours = AverageOrNull(items.Select(i => i.PurchaseOrderProcessHours)),
             AvgTotalCycleHours = AverageOrNull(items.Select(i => i.TotalCycleHours)),
             Items = items,
@@ -225,6 +312,46 @@ public sealed class GetPurchaseRequestTimingsReportPdfHandler(
         return new ReportPdfFileDto(pdfBytes, fileName);
     }
 
+    private static (DateTime? Timestamp, string ActionLabel) ResolveBossDecisionFromAdditionalData(
+        string? additionalData,
+        PurchaseRequestStatus status)
+    {
+        var defaultLabel = status switch
+        {
+            PurchaseRequestStatus.Rejected => "Rechazo de solicitud",
+            PurchaseRequestStatus.Canceled => "Anulación de solicitud",
+            PurchaseRequestStatus.Pending => "Aprobación / Rechazo / Anulación",
+            _ => "Aprobación del Jefe",
+        };
+
+        if (string.IsNullOrWhiteSpace(additionalData))
+            return (null, defaultLabel);
+
+        try
+        {
+            var entries = JsonSerializer.Deserialize<List<PurchaseRequestAdditionalData>>(additionalData, JsonOptions);
+            if (entries is null || entries.Count == 0)
+                return (null, defaultLabel);
+
+            var decisionEntry = entries
+                .Where(e => !string.IsNullOrWhiteSpace(e.Description) && (
+                    e.Description.Contains("Aprobación", StringComparison.OrdinalIgnoreCase) ||
+                    e.Description.Contains("Rechazo", StringComparison.OrdinalIgnoreCase) ||
+                    e.Description.Contains("Anulación", StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(e => e.UpdatedAt)
+                .FirstOrDefault();
+
+            if (decisionEntry is null || decisionEntry.UpdatedAt == default)
+                return (null, defaultLabel);
+
+            return (decisionEntry.UpdatedAt, decisionEntry.Description ?? defaultLabel);
+        }
+        catch
+        {
+            return (null, defaultLabel);
+        }
+    }
+
     private static double? AverageOrNull(IEnumerable<double?> values)
     {
         var valid = values.Where(v => v.HasValue).Select(v => v!.Value).ToList();
@@ -239,17 +366,17 @@ public sealed class GetPurchaseRequestTimingsReportPdfHandler(
         if (totalHours < 1d)
         {
             var mins = Math.Max(1, (int)Math.Round(totalHours * 60d));
-            return $"{mins}m";
+            return $"{mins} min";
         }
 
         if (totalHours < 24d)
         {
-            return $"{totalHours:0.#}h";
+            return $"{totalHours:0.#} h";
         }
 
         var days = (int)Math.Floor(totalHours / 24d);
         var remHours = Math.Round(totalHours - (days * 24d), 1);
-        return remHours >= 0.5d ? $"{days}d {remHours:0.#}h" : $"{days}d";
+        return remHours >= 0.5d ? $"{days} d {remHours:0.#} h" : $"{days} d";
     }
 
     private static string FormatStatus(PurchaseRequestStatus status) => status switch
