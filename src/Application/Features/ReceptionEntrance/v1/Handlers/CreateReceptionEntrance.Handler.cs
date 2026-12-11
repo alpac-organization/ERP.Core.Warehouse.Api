@@ -132,8 +132,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
                             );
                         }
     
-                        operationOrderEntity.Weight = request.CustomsDeclarationInformation.TotalWeight;
-                        operationOrderEntity.PackagesCount = request.CustomsDeclarationInformation.PackageNumber;                        
+                        operationOrderEntity.TotalWeight = request.CustomsDeclarationInformation.TotalWeight;
+                        operationOrderEntity.TotalPackagesCount = request.CustomsDeclarationInformation.PackageNumber;                        
                     }
 
                     operationOrderEntity.DocumentNumber = request.GeneralInformation.CustomsDeclarationNumber;

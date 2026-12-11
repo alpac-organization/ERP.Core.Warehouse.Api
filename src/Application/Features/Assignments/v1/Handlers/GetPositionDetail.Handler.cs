@@ -38,7 +38,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
 
             var assignment = await _unitOfWork.AssignmentOperationals.Entities
                 .Include(a => a.OperationalOrder)
-                    .ThenInclude(po => po.Customer)
                 .Include(a => a.OperationalOrder)
                     .ThenInclude(po => po.Reception)
                     .ThenInclude(reception => reception.ReceptionTransport)
@@ -81,7 +80,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
                     MerchandiseDescription = assignment.MerchandiseDescription,
                     HasMerchandiseDescription = assignment.HasMerchandiseDescription,
                     Category = assignment.Category,
-                    MerchandiseType = assignment.MerchandiseType,
+                    MerchandiseType = assignment.MerchandiseType!.Value,
                     DestinationType = assignment.DestinationType,
                     Observations = assignment.Observations,
                     HasPositionatingInformation = assignment.HasPositionatingInformation,

@@ -23,9 +23,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             }
 
             var operationalOrdersQuery = _unitOfWork.OperationalOrders.Entities
-                .Include(po => po.Customer)
                 .Include(po => po.CostCenter)
                 .Include(po => po.Reception)
+                .Include(po => po.Consignees)
+                    .ThenInclude(c => c.Customer)
                 .AsSplitQuery()
                 .AsNoTracking();
 
@@ -38,7 +39,36 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             if (!string.IsNullOrEmpty(request.CustomerCif))
             {
                 operationalOrdersQuery = operationalOrdersQuery
-                    .Where(po => po.Customer.CIFCode == request.CustomerCif);
+                    .Where(po => po.Consignees.Any(c => c.DeletedAt == null && c.Customer != null && c.Customer.CIFCode == request.CustomerCif));
+            }
+
+            if (request.CustomerId.HasValue)
+            {
+                var customerId = request.CustomerId.Value;
+                operationalOrdersQuery = operationalOrdersQuery
+                    .Where(po => po.Consignees.Any(c => c.DeletedAt == null && c.CustomerId == customerId));
+            }
+
+            if (request.AgencyId.HasValue)
+            {
+                operationalOrdersQuery = operationalOrdersQuery
+                    .Where(po => po.AgencyId == request.AgencyId.Value);
+            }
+
+            if (request.BillingMode.HasValue)
+            {
+                operationalOrdersQuery = operationalOrdersQuery
+                    .Where(po => po.BillingMode == request.BillingMode.Value);
+            }
+
+            if (request.HasConsignees.HasValue)
+            {
+                if (request.HasConsignees.Value)
+                    operationalOrdersQuery = operationalOrdersQuery
+                        .Where(po => po.Consignees.Any(c => c.DeletedAt == null));
+                else
+                    operationalOrdersQuery = operationalOrdersQuery
+                        .Where(po => !po.Consignees.Any(c => c.DeletedAt == null));
             }
 
             if (!string.IsNullOrEmpty(request.PoCode))

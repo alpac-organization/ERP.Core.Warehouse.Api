@@ -33,6 +33,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
                 .Include(ao => ao.Warehouse)
                 .Include(ao => ao.OperationalOrder)
                     .ThenInclude(po => po.Reception)
+                .Include(ao => ao.OperationalOrderConsignee)
                 .AsSplitQuery()
                 .AsNoTracking();
 

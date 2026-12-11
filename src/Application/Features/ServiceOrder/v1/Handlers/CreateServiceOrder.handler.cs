@@ -38,15 +38,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ServiceOrder.v1.Handlers
                 return _errorManager.ThrowBadRequest<Unit>("La orden operativa seleccionada no existe o ya ha sido cerrada!", "ERP:INVALID_PO");
             }
 
-            var operationalService = await _unitOfWork.OperationalServices.Entities
-                .Where(ops => ops.IsActive)
-                .Where(ops => ops.Id == request.OperationalServiceId)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (operationalService is null)
-            {
-                return _errorManager.ThrowBadRequest<Unit>("El servicio seleccionado no existe en nuestra base de datos", "ERP:SERVICE_INVALID");
-            }
 
             var (IsSuccess, Code) = await _codeGenerator.GenerateUniqueCodeToServiceOrder();
 
