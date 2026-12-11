@@ -26,6 +26,8 @@ public class InventoryReturnsController(IMediator mediator) : ApiControllerBase
     public async Task<PagedResponse<InventoryReturnDto>> GetInventoryReturnsAsync(
         [FromRoute] Guid company_id,
         [FromRoute] string module_code,
+        [FromQuery] Guid? branch_id,
+        [FromQuery] Guid? work_area_id,
         [FromQuery] string? code,
         [FromQuery] string? output_code,
         [FromQuery] InventoryReturnStatus? status,
@@ -40,6 +42,8 @@ public class InventoryReturnsController(IMediator mediator) : ApiControllerBase
             CompanyId = company_id,
             ModuleCode = module_code,
             UserId = Guid.Parse(userIdStr ?? ""),
+            BranchId = branch_id,
+            WorkAreaId = work_area_id,
             Code = code,
             OutputCode = output_code,
             Status = status,
