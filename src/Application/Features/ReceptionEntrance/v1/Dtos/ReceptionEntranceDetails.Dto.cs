@@ -16,13 +16,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Dtos
     {
         public string DriverName { get; set; } = null!;
         public string DriverLicense { get; set; } = null!;
-        public string TransportCompany { get; set; } = null!;
+        public string? TransportCompany { get; set; }
         public string VehiclePlateNumber { get; set; } = null!;
-        public string VehicleChassisNumber { get; set; } = null!;
+        public string? VehicleChassisNumber { get; set; }
+        public string? ContainerPlateNumber { get; set; }
+        public string? ContainerChassisNumber { get; set; }
         public TransportUnit TransportUnit { get; set; }
-        public DateOnly? VehicleExitDate { get; set; }
-        public TimeOnly? VehicleExitTime { get; set; }
-        public DateOnly? ContainerExitDate { get; set; }
-        public TimeOnly? ContainerExitTime { get; set; }
+        public DateTime? VehicleExit { get; set; }
+        public DateTime? ContainerExit { get; set; }
     }
 }

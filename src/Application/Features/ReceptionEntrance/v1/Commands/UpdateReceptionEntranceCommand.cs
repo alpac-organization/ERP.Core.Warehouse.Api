@@ -50,6 +50,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Comma
         public string? TransportCompany { get; set; }
         public string? VehiclePlateNumber { get; set; }
         public string? VehicleChassisNumber { get; set; }
+        public string? ContainerPlateNumber { get; set; }
+        public string? ContainerChassisNumber { get; set; }
         public TransportUnit? TransportUnit { get; set; }
     }
 }

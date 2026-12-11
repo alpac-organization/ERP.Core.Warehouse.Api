@@ -112,5 +112,41 @@ namespace ERP.Core.Warehouse.Api.Controllers.ReceptionEntrances
             return Ok();
         }
         #endregion
+
+        #region Delete
+        [HttpDelete("companies/{company_id}/modules/{module_code}/reception-entrances/{reception_entrance_id}")]
+        [ProducesResponseType(typeof(OkResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
+        public async Task<OkResult> DeleteReceptionEntranceAsync([FromRoute] Guid company_id, [FromRoute] string module_code, [FromRoute] Guid reception_entrance_id)
+        {
+            var userIdStr = HttpContext.Items["UserId"] as string;
+            await _mediator.Send(new DeleteReceptionEntranceCommand
+            {
+                UserId = Guid.Parse(userIdStr ?? ""),
+                CompanyId = company_id,
+                ModuleCode = module_code,
+                ReceptionEntranceId = reception_entrance_id
+            });
+            return Ok();
+        }
+        #endregion
+
+        #region Exit
+        [HttpPost("companies/{company_id}/modules/{module_code}/reception-entrances/{reception_entrance_id}/exit")]
+        [ProducesResponseType(typeof(OkResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
+        public async Task<OkResult> RegisterReceptionExitAsync([FromRoute] Guid company_id, [FromRoute] string module_code, [FromRoute] Guid reception_entrance_id, [FromBody] RegisterReceptionExitCommand payload)
+        {
+            var userIdStr = HttpContext.Items["UserId"] as string;
+            payload.CompanyId = company_id;
+            payload.ModuleCode = module_code;
+            payload.UserId = Guid.Parse(userIdStr ?? "");
+            payload.ReceptionEntranceId = reception_entrance_id;
+            await _mediator.Send(payload);
+            return Ok();
+        }
+        #endregion
     }
 }

@@ -113,6 +113,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
                 receptionTransportEntrance.TransportCompany = request.ReceptionTransportInformation?.TransportCompany ?? receptionTransportEntrance.TransportCompany;
                 receptionTransportEntrance.VehiclePlateNumber = request.ReceptionTransportInformation?.VehiclePlateNumber ?? receptionTransportEntrance.VehiclePlateNumber;
                 receptionTransportEntrance.VehicleChassisNumber = request.ReceptionTransportInformation?.VehicleChassisNumber ?? receptionTransportEntrance.VehicleChassisNumber;
+                receptionTransportEntrance.ContainerPlateNumber = request.ReceptionTransportInformation?.ContainerPlateNumber ?? receptionTransportEntrance.ContainerPlateNumber;
+                receptionTransportEntrance.ContainerChassisNumber = request.ReceptionTransportInformation?.ContainerChassisNumber ?? receptionTransportEntrance.ContainerChassisNumber;
 
                 if (request.ReceptionTransportInformation?.TransportUnit is not null)
                 {

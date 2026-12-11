@@ -15,8 +15,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
             CreateMap<ReceptionEntrance, ReceptionEntranceDto>()
                 .ForMember(dest => dest.ReceptionEntranceId, opt => opt.MapFrom(src => src.Id))
                 .ForMember(dest => dest.VehiclePlateNumber, opt => opt.MapFrom(src => src.ReceptionTransport.VehiclePlateNumber))
-                .ForMember(dest => dest.VehicleExitDate, opt => opt.MapFrom(src => src.ReceptionTransport.VehicleExitDate))
-                .ForMember(dest => dest.ContainerExitDate, opt => opt.MapFrom(src => src.ReceptionTransport.ContainerExitDate))
+                .ForMember(dest => dest.VehicleExit, opt => opt.MapFrom(src => src.ReceptionTransport.VehicleExit))
+                .ForMember(dest => dest.ContainerExit, opt => opt.MapFrom(src => src.ReceptionTransport.ContainerExit))
                 .ForMember(dest => dest.DocumentType, opt => opt.MapFrom(src => src.OperationalOrders.FirstOrDefault() != null ? src.OperationalOrders.FirstOrDefault()!.DocumentType : default));
 
             CreateMap<ReceptionEntrance, ReceptionEntranceDetailsDto>()
@@ -53,7 +53,6 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 
         public static ReceptionTransportEntrance ToTransportEntranceEntity(this Commands.CreateReceptionEntranceCommand command, Guid receptionEntranceId)
         {
-            
             return new()
             {
                 Id = Guid.NewGuid(),
@@ -64,6 +63,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 TransportUnit = command.TransportInformation.TransportUnit,
                 VehiclePlateNumber = command.TransportInformation.VehiclePlateNumber,
                 VehicleChassisNumber = command.TransportInformation.VehicleChassisNumber,
+                ContainerPlateNumber = command.TransportInformation.ContainerPlateNumber,
+                ContainerChassisNumber = command.TransportInformation.ContainerChassisNumber,
             };
         }
         
