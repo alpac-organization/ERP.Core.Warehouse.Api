@@ -5,7 +5,7 @@ using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Dtos;
 
 using CustomerAttachment = ERP.Core.Database.Domain.Entities.Catalogs.CustomerAttachment;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Helpers;
+namespace ERP.Core.Warehouse.Api.Application.Helpers.Customers;
 
 public static class CustomerAttachmentHelper
 {
@@ -62,7 +62,7 @@ public static class CustomerAttachmentHelper
         if (isDocument)
         {
             await using var stream = new MemoryStream(bytes);
-            url = await s3StorageService.UploadPdfAsync(Module, Section, stream, input.FileName!);
+            url = await s3StorageService.UploadPdfPublicAsync(Module, Section, stream, input.FileName!);
             contentType = "application/pdf";
         }
         else
