@@ -32,6 +32,12 @@ public class GetInventoryReturnsHandler(IUnitOfWork unitOfWork, IErrorManager er
             .Include(r => r.Items)
             .Where(r => r.DeletedAt == null && r.Branch.CompanyId == request.CompanyId);
 
+        if (request.BranchId.HasValue)
+            query = query.Where(r => r.BranchId == request.BranchId.Value);
+
+        if (request.WorkAreaId.HasValue)
+            query = query.Where(r => r.WorkAreaId == request.WorkAreaId.Value);
+
         if (!string.IsNullOrWhiteSpace(request.Code))
         {
             var pattern = $"%{request.Code.Trim().ToLower()}%";
