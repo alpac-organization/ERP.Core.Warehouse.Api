@@ -8,7 +8,7 @@ namespace ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Interfaces
     {
         Task<PurchaseTaxRates> GetActiveRatesAsync(CancellationToken cancellationToken);
 
-        decimal ResolveUnitPrice(SupplierProduct supplierProduct, int quantity, DateOnly quoteDate);
+        decimal ResolveUnitPrice(SupplierProduct supplierProduct, decimal quantity, DateOnly quoteDate);
 
         decimal CalculateIva(
             decimal subtotal,

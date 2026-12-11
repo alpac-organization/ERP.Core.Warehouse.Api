@@ -60,18 +60,6 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                     src.Product != null && src.Product.UnitMeasure != null ? src.Product.UnitMeasure.Name : null))
                 .ForMember(dest => dest.UnitMeasureSymbol, opt => opt.MapFrom(src =>
                     src.Product != null && src.Product.UnitMeasure != null ? src.Product.UnitMeasure.Symbol : null))
-                .ForMember(dest => dest.CostCenterId, opt => opt.MapFrom(src =>
-                    src.Product != null && src.Product.CostCenterId.HasValue
-                        ? src.Product.CostCenterId
-                        : (src.PurchaseRequest != null ? src.PurchaseRequest.CostCenterId : null)))
-                .ForMember(dest => dest.CostCenterName, opt => opt.MapFrom(src =>
-                    src.Product != null && src.Product.CostCenter != null
-                        ? src.Product.CostCenter.CostCenterName
-                        : (src.PurchaseRequest != null && src.PurchaseRequest.CostCenter != null ? src.PurchaseRequest.CostCenter.CostCenterName : null)))
-                .ForMember(dest => dest.CostCenterCode, opt => opt.MapFrom(src =>
-                    src.Product != null && src.Product.CostCenter != null
-                        ? src.Product.CostCenter.CostCenterCode
-                        : (src.PurchaseRequest != null && src.PurchaseRequest.CostCenter != null ? src.PurchaseRequest.CostCenter.CostCenterCode : null)))
                 .ForMember(dest => dest.CostCenterInformation, opt => opt.MapFrom(src =>
                     src.Product != null && src.Product.CostCenter != null
                         ? src.Product.CostCenter
@@ -118,9 +106,6 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 UnitMeasureSymbol = item.UnitMeasureSymbol ?? orderItem?.Product?.UnitMeasure?.Symbol,
                 SupplierId = item.SupplierId ?? fallbackSupplierId,
                 SupplierName = item.SupplierName ?? fallbackSupplierName,
-                CostCenterId = costCenterInfo?.CostCenterId,
-                CostCenterName = costCenterInfo?.CostCenterName,
-                CostCenterCode = costCenterInfo?.CostCenterCode,
                 CostCenterInformation = costCenterInfo,
             };
         }
@@ -153,9 +138,6 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 SupplierName = quotation?.Supplier?.SuppliersLegalName
                     ?? quotation?.Supplier?.CommercialName
                     ?? fallbackSupplierName,
-                CostCenterId = costCenterInfo?.CostCenterId,
-                CostCenterName = costCenterInfo?.CostCenterName,
-                CostCenterCode = costCenterInfo?.CostCenterCode,
                 CostCenterInformation = costCenterInfo,
             };
         }
