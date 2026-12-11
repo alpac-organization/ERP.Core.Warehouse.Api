@@ -104,32 +104,27 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             {
                 purchaseRequest.AccountingReview.Status = AccountingReviewStatus.Rejected;
                 purchaseRequest.AccountingReview.DeletedAt = now;
-                await _unitOfWork.PurchaseRequestsReviewedAccounting.UpdateAsync(purchaseRequest.AccountingReview);
             }
 
             if (purchaseRequest.ManagementReview is not null)
             {
                 purchaseRequest.ManagementReview.Status = ManagementReviewStatus.Rejected;
                 purchaseRequest.ManagementReview.DeletedAt = now;
-                await _unitOfWork.PurchaseRequestsReviewedManagement.UpdateAsync(purchaseRequest.ManagementReview);
             }
 
             // Desmarcar y anular lógicamente cotizaciones e items
             foreach (var item in purchaseRequest.PurchaseRequestItems)
             {
                 item.HasQuotation = false;
-                await _unitOfWork.PurchaseRequestItems.UpdateAsync(item);
 
                 foreach (var quote in item.Quotations)
                 {
                     quote.IsActive = false;
                     quote.IsAcceptedForPurchase = false;
                     quote.DeletedAt = now;
-                    await _unitOfWork.Quotations.UpdateAsync(quote);
                 }
             }
 
-            await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;

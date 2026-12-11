@@ -122,7 +122,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 }
             }
 
-            await _unitOfWork.PurchaseRequests.UpdateAsync(purchase);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             _logger.LogInformation("✅ Solicitud de compra actualizada exitosamente");

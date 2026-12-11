@@ -1,4 +1,5 @@
 using AutoMapper;
+using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Database.Domain.Entities.Shopping;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Services;
@@ -48,7 +49,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
             {
                 Id = Guid.NewGuid(),
                 IsActive = true,
-                QuoteDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                QuoteDate = DateOnly.FromDateTime(NicaraguaTime.Now()),
                 HasDelivery = command.HasDelivery,
                 HasGuarantee = command.HasGuarantee,
                 InventoryAvailable = command.InventoryAvailable,

@@ -28,6 +28,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.RequisitionAccountingReviews
             [FromQuery] Guid? area_id = null,
             [FromQuery] Guid? branch_id = null,
             [FromQuery] AccountingReviewStatus? status = null,
+            [FromQuery] string? code = null,
+            [FromQuery] PriorityLevel? priority_level = null,
+            [FromQuery] PurchaseRequestType? request_type = null,
             [FromQuery] int page_number = 1,
             [FromQuery] int page_size = 10
         )
@@ -36,14 +39,17 @@ namespace ERP.Core.Warehouse.Api.Controllers.RequisitionAccountingReviews
             
             return await _mediator.Send(new GetRequisitionAccountingReviewsQuery()
             {
-                Status      = status,
-                AreaId      = area_id,
-                CompanyId   = company_id,
-                ModuleCode  = module_code,
-                BranchId    = branch_id,
-                UserId      = Guid.Parse(userIdStr ?? ""),
-                PageNumber  = page_number,
-                PageSize    = page_size,
+                Status        = status,
+                AreaId        = area_id,
+                CompanyId     = company_id,
+                ModuleCode    = module_code,
+                BranchId      = branch_id,
+                Code          = code,
+                PriorityLevel = priority_level,
+                RequestType   = request_type,
+                UserId        = Guid.Parse(userIdStr ?? ""),
+                PageNumber    = page_number,
+                PageSize      = page_size,
             });
         }
 

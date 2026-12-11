@@ -18,7 +18,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Comman
     public class UpdatePurchaseRequestItem
     {
         public Guid? Id { get; set; }
-        public int? Quantity { get; set; }
+        public decimal? Quantity { get; set; }
         public int? QuantityUnit { get; set; }
         public Guid? ProductId { get; set; }
         public Guid? UnitMeasureId { get; set; }

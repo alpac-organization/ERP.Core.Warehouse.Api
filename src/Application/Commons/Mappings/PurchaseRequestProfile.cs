@@ -93,7 +93,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 RequestStatus       = PurchaseRequestStatus.Pending,
                 
                 Id                  = Guid.NewGuid(),
-                RequestDate         = DateOnly.FromDateTime(DateTime.Now),
+                RequestDate         = DateOnly.FromDateTime(NicaraguaTime.Now()),
 
                 IsActive            = true,
                 UserRevisionId      = null,
@@ -101,9 +101,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
             };
         }
 
-        public static PurchaseRequestItem ToPurchaseRequestItemEntity(
-            this Commands.PurchaseRequestItem command,
-            Guid purchaseRequestId)
+        public static PurchaseRequestItem ToPurchaseRequestItemEntity(this Commands.PurchaseRequestItem command, Guid purchaseRequestId)
         {
             return new()
             {
@@ -120,9 +118,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
             };
         }
 
-        public static PurchaseRequestItem ToPurchaseRequestItemEntity(
-            this Commands.UpdatePurchaseRequestItem command,
-            Guid purchaseRequestId)
+        public static PurchaseRequestItem ToPurchaseRequestItemEntity(this Commands.UpdatePurchaseRequestItem command, Guid purchaseRequestId)
         {
             return new()
             {

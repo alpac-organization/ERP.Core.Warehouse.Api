@@ -7,7 +7,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Dtos
         public bool HasQuotation { get; set; }
         public Guid PurchaseRequestItemId { get; set; }
 
-        public int Quantity { get; set; }
+        public decimal Quantity { get; set; }
         public int? QuantityUnit { get; set; }
 
         public string? Description { get; set; }

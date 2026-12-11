@@ -11,6 +11,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.RequisitionAccountingRevie
         public Guid? AreaId { get; set; }
         public Guid? BranchId { get; set; }
         public AccountingReviewStatus? Status { get; set; }
+        public string? Code { get; set; }
+        public PriorityLevel? PriorityLevel { get; set; }
+        public PurchaseRequestType? RequestType { get; set; }
 
         public int PageSize { get; set; }
         public int PageNumber { get; set; }

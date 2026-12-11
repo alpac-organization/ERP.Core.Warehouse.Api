@@ -36,7 +36,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             purchaseRequest.IsActive = false;
             purchaseRequest.DeletedAt = DateTime.UtcNow;
 
-            await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;

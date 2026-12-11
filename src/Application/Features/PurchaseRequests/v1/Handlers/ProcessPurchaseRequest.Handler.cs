@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Utils;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Shopping;
@@ -47,15 +48,39 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 return _errorManager.ThrowNotFound<bool>("La solicitud de compra no fue encontrada o no está en estado pendiente", "ERP:PURCHASE_REQUEST_NOT_FOUND");
             }
 
+            var nowNicaragua = NicaraguaTime.Now();
+            var todayNicaragua = DateOnly.FromDateTime(nowNicaragua);
+
             switch (request.NewStatus)
             {
                 case PurchaseRequestStatus.Approved:
                 {
                     purchaseRequest.UserRevisionId = access.User.Id;
                     purchaseRequest.RequestStatus = request.NewStatus;
-                    purchaseRequest.RevisionDate = DateOnly.FromDateTime(DateTime.UtcNow);
+                    purchaseRequest.RevisionDate = todayNicaragua;
 
-                    await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
+                    var historyList = string.IsNullOrWhiteSpace(purchaseRequest.AdditionalData)
+                        ? []
+                        : JsonSerializer.Deserialize<List<PurchaseRequestAdditionalData>>(purchaseRequest.AdditionalData, JsonOptions) ?? [];
+
+                    var entry = new PurchaseRequestAdditionalData
+                    {
+                        NewField = PurchaseRequestStatus.Approved.ToString(),
+                        OldFields = PurchaseRequestStatus.Pending.ToString(),
+                        Description = "Aprobación de solicitud",
+                        UpdatedAt = nowNicaragua
+                    };
+
+                    if (access.User != null)
+                    {
+                        entry.UserInformation.UserId = access.User.Id;
+                        entry.UserInformation.Email = access.User.Email;
+                        entry.UserInformation.Fullname = access.User.Fullname;
+                        entry.UserInformation.UserStatus = access.User.UserStatus;
+                    }
+
+                    historyList.Add(entry);
+                    purchaseRequest.AdditionalData = JsonSerializer.Serialize(historyList, JsonOptions);
                     break;
                 }
                 case PurchaseRequestStatus.Rejected:
@@ -77,7 +102,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
 
                     purchaseRequest.UserRevisionId = access.User.Id;
                     purchaseRequest.RequestStatus = request.NewStatus;
-                    purchaseRequest.RevisionDate = DateOnly.FromDateTime(DateTime.UtcNow);
+                    purchaseRequest.RevisionDate = todayNicaragua;
                     purchaseRequest.ReasonRejectionId = rejectionReason.Id;
                     purchaseRequest.RejectionComments = string.IsNullOrWhiteSpace(request.RejectionComments)
                         ? null
@@ -92,7 +117,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                         NewField = rejectionReason.CatalogName ?? string.Empty,
                         OldFields = purchaseRequest.RejectionComments ?? string.Empty,
                         Description = "Rechazo de solicitud",
-                        UpdatedAt = DateTime.UtcNow
+                        UpdatedAt = nowNicaragua
                     };
 
                     if (access.User != null)
@@ -105,16 +130,36 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
 
                     historyList.Add(entry);
                     purchaseRequest.AdditionalData = JsonSerializer.Serialize(historyList, JsonOptions);
-
-                    await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
                     break;
                 }
                 case PurchaseRequestStatus.Canceled:
                 {
                     purchaseRequest.UserRevisionId = access.User.Id;
                     purchaseRequest.RequestStatus = request.NewStatus;
-                    purchaseRequest.RevisionDate = DateOnly.FromDateTime(DateTime.UtcNow);
-                    await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
+                    purchaseRequest.RevisionDate = todayNicaragua;
+
+                    var historyList = string.IsNullOrWhiteSpace(purchaseRequest.AdditionalData)
+                        ? []
+                        : JsonSerializer.Deserialize<List<PurchaseRequestAdditionalData>>(purchaseRequest.AdditionalData, JsonOptions) ?? [];
+
+                    var entry = new PurchaseRequestAdditionalData
+                    {
+                        NewField = PurchaseRequestStatus.Canceled.ToString(),
+                        OldFields = PurchaseRequestStatus.Pending.ToString(),
+                        Description = "Anulación de solicitud",
+                        UpdatedAt = nowNicaragua
+                    };
+
+                    if (access.User != null)
+                    {
+                        entry.UserInformation.UserId = access.User.Id;
+                        entry.UserInformation.Email = access.User.Email;
+                        entry.UserInformation.Fullname = access.User.Fullname;
+                        entry.UserInformation.UserStatus = access.User.UserStatus;
+                    }
+
+                    historyList.Add(entry);
+                    purchaseRequest.AdditionalData = JsonSerializer.Serialize(historyList, JsonOptions);
                     break;
                 }
                 default:

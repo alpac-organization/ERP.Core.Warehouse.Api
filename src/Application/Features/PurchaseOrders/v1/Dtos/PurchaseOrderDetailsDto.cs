@@ -21,7 +21,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos
         public CostCenterInformation? CostCenterInformation { get; set; }
 
 
-        public int Quantity { get; set; }
+        public decimal Quantity { get; set; }
         public decimal UnitPrice { get; set; }
         public PurchaseOrderDetailQuotationDto? Quotation { get; set; }
     }

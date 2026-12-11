@@ -34,7 +34,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
                 .Include(ao => ao.Warehouse)
                 .Include(ao => ao.OperationalOrder)
                 .Include(ao => ao.OperationalOrderConsignee)
-                    .ThenInclude(c => c.Customer)
+                    .ThenInclude(c => c!.Customer)
                 .AsSplitQuery()
                 .AsNoTracking()
                 .FirstOrDefaultAsync(ao => ao.Id == request.AssignmentId, cancellationToken);

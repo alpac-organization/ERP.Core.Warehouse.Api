@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -102,8 +103,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 purchaseRequest.AccountingReview.ReviewedByUserId = null;
                 purchaseRequest.AccountingReview.SentByUserId = access.User.Id;
                 purchaseRequest.AccountingReview.Comments = request.Comments;
-                purchaseRequest.AccountingReview.SentToReviewAt = DateOnly.FromDateTime(DateTime.UtcNow);
-                await _unitOfWork.PurchaseRequestsReviewedAccounting.UpdateAsync(purchaseRequest.AccountingReview);
+                purchaseRequest.AccountingReview.SentToReviewAt = DateOnly.FromDateTime(NicaraguaTime.Now());
             }
             else
             {
@@ -112,7 +112,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             }
 
             purchaseRequest.RequestStatus = PurchaseRequestStatus.Revision;
-            await _unitOfWork.PurchaseRequests.UpdateAsync(purchaseRequest);
 
             #region Obtener perfil del usuario que ha realizado la solicitud.
 

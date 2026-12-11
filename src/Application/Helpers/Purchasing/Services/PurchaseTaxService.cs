@@ -51,7 +51,7 @@ namespace ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Services
 
         /* Calcula el precio unitario a utilizar de un vinculo supplier-product determinando si aplica un precio preferencial por cantidad y fecha de cotización.
         Retorna el precio preferencial si existe uno vigente y aplicable, en caso contrario retorna el precio unitario base del producto. */
-        public decimal ResolveUnitPrice(SupplierProduct supplierProduct, int quantity, DateOnly quoteDate)
+        public decimal ResolveUnitPrice(SupplierProduct supplierProduct, decimal quantity, DateOnly quoteDate)
         {
             var tiers = supplierProduct.TierPrices ?? [];
 
