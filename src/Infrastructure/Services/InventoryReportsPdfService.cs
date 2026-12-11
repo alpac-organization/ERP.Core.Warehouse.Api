@@ -4,7 +4,9 @@ using ERP.Core.Application.Commons.Interfaces;
 
 using ERP.Core.Warehouse.Api.Application.Commons.Interfaces;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Dtos;
+using ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Dtos;
 using ERP.Core.Warehouse.Api.Infrastructure.Documents.InventoryReports;
+using ERP.Core.Warehouse.Api.Infrastructure.Documents.PurchaseRequests;
 
 namespace ERP.Core.Warehouse.Api.Infrastructure.Services;
 
@@ -29,6 +31,16 @@ public sealed class InventoryReportsPdfService(
     {
         await EnrichBrandingAsync(model.Branding, ct);
         var document = new InventoryTurnoverReportDocument(model);
+        return await questPdfGeneratorServices.GenerateAsync(document, ct);
+    }
+
+    public async Task<byte[]> GeneratePurchaseRequestTimingsReportPdfAsync(
+        PurchaseRequestTimingsReportDto report,
+        CompanyBrandingPdfModel branding,
+        CancellationToken ct = default)
+    {
+        await EnrichBrandingAsync(branding, ct);
+        var document = new PurchaseRequestTimingsReportDocument(report, branding);
         return await questPdfGeneratorServices.GenerateAsync(document, ct);
     }
 
