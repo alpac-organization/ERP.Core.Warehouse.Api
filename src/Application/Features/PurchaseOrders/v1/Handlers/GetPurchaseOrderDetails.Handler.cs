@@ -61,6 +61,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                 .Include(order => order.PurchaseOrderItems)
                     .ThenInclude(item => item.Product)
                         .ThenInclude(item => item.CostCenter)
+                .Include(order => order.PurchaseOrderItems)
+                    .ThenInclude(item => item.Product)
+                        .ThenInclude(item => item.UnitMeasure)
 
                 .Include(order => order.PurchaseRequest)
                     .ThenInclude(pr => pr.PurchaseRequestItems)
@@ -103,6 +106,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     ProductId = orderItem.ProductId,
                     ProductName = orderItem.Product?.ProductName,
                     ProductCode = orderItem.Product?.Code,
+                    UnitMeasureName = orderItem.Product?.UnitMeasure?.Name,
+                    UnitMeasureSymbol = orderItem.Product?.UnitMeasure?.Symbol,
                     CostCenterInformation = MapCostCenter(orderItem.Product?.CostCenter),
                     Quantity = orderItem.Quantity,
                     UnitPrice = orderItem.UnitPrice,

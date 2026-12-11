@@ -18,6 +18,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos
 
         public string? ProductName { get; set; }
         public string? ProductCode { get; set; }
+        public string? UnitMeasureName { get; set; }
+        public string? UnitMeasureSymbol { get; set; }
         public CostCenterInformation? CostCenterInformation { get; set; }
 
 
