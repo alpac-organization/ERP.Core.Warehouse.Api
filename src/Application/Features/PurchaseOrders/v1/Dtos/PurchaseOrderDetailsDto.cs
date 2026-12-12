@@ -7,6 +7,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos
     public class PurchaseOrderDetailsDto : PurchaseOrderHeaderDto
     {
         public UserInformation ReviewerUserInformation { get; set; } = new();
+        public UserInformation? RequestedByUserInformation { get; set; }
+        public UserInformation? ApprovedByUserInformation { get; set; }
         public List<PurchaseOrderDetailItemDto> Items { get; set; } = [];
     }
 

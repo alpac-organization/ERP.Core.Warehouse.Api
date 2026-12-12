@@ -2,6 +2,7 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Bases;
 using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Database.Domain.Entities.Shopping;
@@ -35,16 +36,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
 
             var profileCompanyId = access.Profile!.CompanyId;
 
-            var visibleRequestIds = _visibilityService.Apply(
-                    _unitOfWork.PurchaseRequests.Entities,
-                    access.Role?.RoleType,
-                    request.UserId,
-                    access.Profile?.AreaId,
-                    access.Profile?.CostCenterId,
-                    access.Profile?.BranchId)
-                .Select(pr => pr.Id);
-
-            var purchaseOrder = await _unitOfWork.PurchaseOrders.Entities
+            var query = _unitOfWork.PurchaseOrders.Entities
                 .Include(order => order.Supplier)
                 .Include(order => order.SentByUser)
                     .ThenInclude(user => user.Profiles
@@ -66,6 +58,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         .ThenInclude(item => item.UnitMeasure)
 
                 .Include(order => order.PurchaseRequest)
+                    .ThenInclude(pr => pr.RegistrationUser)
+                .Include(order => order.PurchaseRequest)
+                    .ThenInclude(pr => pr.UserRevision)
+                .Include(order => order.PurchaseRequest)
                     .ThenInclude(pr => pr.PurchaseRequestItems)
                         .ThenInclude(item => item.Quotations.Where(quotation =>
                             quotation.IsActive &&
@@ -75,9 +71,27 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
 
                 .AsNoTracking()
                 .AsSplitQuery()
-                .Where(order => order.Id == request.PurchaseOrderId)
-                .Where(order => visibleRequestIds.Contains(order.PurchaseRequestId))
-                .FirstOrDefaultAsync(cancellationToken);
+                .Where(order => order.Id == request.PurchaseOrderId);
+
+            if (access.Role?.RoleType == RoleType.Administrator)
+            {
+                query = query.Where(order => order.PurchaseRequest.Branch.CompanyId == request.CompanyId);
+            }
+            else
+            {
+                var visibleRequestIds = _visibilityService.Apply(
+                        _unitOfWork.PurchaseRequests.Entities,
+                        access.Role?.RoleType,
+                        request.UserId,
+                        access.Profile?.AreaId,
+                        access.Profile?.CostCenterId,
+                        access.Profile?.BranchId)
+                    .Select(pr => pr.Id);
+
+                query = query.Where(order => visibleRequestIds.Contains(order.PurchaseRequestId));
+            }
+
+            var purchaseOrder = await query.FirstOrDefaultAsync(cancellationToken);
 
             if (purchaseOrder is null)
             {
