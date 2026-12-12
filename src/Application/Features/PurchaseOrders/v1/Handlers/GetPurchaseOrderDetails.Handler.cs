@@ -1,7 +1,9 @@
+using System.Text.Json;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Bases;
 using ERP.Core.Database.Domain.Entities.Catalogs;
@@ -62,6 +64,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                 .Include(order => order.PurchaseRequest)
                     .ThenInclude(pr => pr.UserRevision)
                 .Include(order => order.PurchaseRequest)
+                    .ThenInclude(pr => pr.AccountingReview)
+                        .ThenInclude(review => review!.ReviewedByUser)
+                .Include(order => order.PurchaseRequest)
+                    .ThenInclude(pr => pr.ManagementReview)
+                        .ThenInclude(review => review!.ReviewedByUser)
+                .Include(order => order.InventoryEntry)
+                .Include(order => order.PurchaseRequest)
                     .ThenInclude(pr => pr.PurchaseRequestItems)
                         .ThenInclude(item => item.Quotations.Where(quotation =>
                             quotation.IsActive &&
@@ -100,6 +109,48 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
 
             var mapped = _mapper.Map<PurchaseOrderDetailsDto>(purchaseOrder);
             mapped.Items = BuildItems(purchaseOrder);
+
+            if (purchaseOrder.Status != PurchaseOrderStatus.Pending)
+            {
+                mapped.ProcessedAt = purchaseOrder.InventoryEntry?.CreatedAt
+                    ?? purchaseOrder.CreatedAt;
+
+                if (!string.IsNullOrWhiteSpace(purchaseOrder.InventoryEntry?.AdditionalData))
+                {
+                    try
+                    {
+                        var additional = JsonSerializer.Deserialize<PurchaseOrderEntryAdditionalData>(
+                            purchaseOrder.InventoryEntry.AdditionalData,
+                            JsonManager.SnakeCaseOptions);
+
+                        if (additional?.ProcessedByUserId is Guid processedByUserId)
+                        {
+                            var processedByUser = await _unitOfWork.Users.Entities
+                                .AsNoTracking()
+                                .Where(u => u.Id == processedByUserId)
+                                .FirstOrDefaultAsync(cancellationToken);
+
+                            if (processedByUser is not null)
+                            {
+                                mapped.ProcessedByUserInformation = _mapper.Map<UserInformation>(processedByUser);
+                            }
+                            else if (!string.IsNullOrWhiteSpace(additional.ProcessedByUserName))
+                            {
+                                mapped.ProcessedByUserInformation = new UserInformation
+                                {
+                                    UserId = processedByUserId,
+                                    Fullname = additional.ProcessedByUserName
+                                };
+                            }
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // Ignore malformed additional_data JSON
+                    }
+                }
+            }
+
             return mapped;
         }
 

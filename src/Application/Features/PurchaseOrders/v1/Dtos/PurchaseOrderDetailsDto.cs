@@ -9,6 +9,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos
         public UserInformation ReviewerUserInformation { get; set; } = new();
         public UserInformation? RequestedByUserInformation { get; set; }
         public UserInformation? ApprovedByUserInformation { get; set; }
+        public UserInformation? AccountingReviewerUserInformation { get; set; }
+        public DateTime? AccountingReviewedAt { get; set; }
+        public UserInformation? ManagementReviewerUserInformation { get; set; }
+        public DateTime? ManagementReviewedAt { get; set; }
+        public UserInformation? ProcessedByUserInformation { get; set; }
+        public DateTime? ProcessedAt { get; set; }
         public List<PurchaseOrderDetailItemDto> Items { get; set; } = [];
     }
 
