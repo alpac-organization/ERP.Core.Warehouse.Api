@@ -84,9 +84,11 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.RequestedByUserInformation, opt => opt.MapFrom(src => src.PurchaseRequest != null ? src.PurchaseRequest.RegistrationUser : null))
                 .ForMember(dest => dest.ApprovedByUserInformation, opt => opt.MapFrom(src => src.PurchaseRequest != null ? src.PurchaseRequest.UserRevision : null))
                 .ForMember(dest => dest.AccountingReviewerUserInformation, opt => opt.MapFrom(src =>
-                    src.PurchaseRequest != null && src.PurchaseRequest.AccountingReview != null
+                    src.PurchaseRequest != null && src.PurchaseRequest.AccountingReview != null && src.PurchaseRequest.AccountingReview.ReviewedByUser != null
                         ? src.PurchaseRequest.AccountingReview.ReviewedByUser
-                        : null))
+                        : (src.PurchaseRequest != null && src.PurchaseRequest.ManagementReview != null && src.PurchaseRequest.ManagementReview.SentByUser != null
+                            ? src.PurchaseRequest.ManagementReview.SentByUser
+                            : src.SentByUser)))
                 .ForMember(dest => dest.AccountingReviewedAt, opt => opt.MapFrom(src =>
                     src.PurchaseRequest != null && src.PurchaseRequest.AccountingReview != null
                         ? (DateTime?)src.PurchaseRequest.AccountingReview.CreatedAt
