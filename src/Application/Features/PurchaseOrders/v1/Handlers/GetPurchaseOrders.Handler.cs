@@ -3,6 +3,7 @@ using AutoMapper.QueryableExtensions;
 using Microsoft.EntityFrameworkCore;
 using ERP.Core.Application.Commons.Interfaces;
 
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -31,21 +32,27 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
             }
 
             var profileCompanyId = access.Profile!.CompanyId;
-
-            var visibleRequestIds = _visibilityService.Apply(
-                    _unitOfWork.PurchaseRequests.Entities,
-                    access.Role?.RoleType,
-                    request.UserId,
-                    access.Profile?.AreaId,
-                    access.Profile?.CostCenterId,
-                    access.Profile?.BranchId)
-                .Select(pr => pr.Id);
+            var isAdministrator  = access.Role?.RoleType == RoleType.Administrator;
 
             var purchaseOrdersQuery = _unitOfWork.PurchaseOrders.Entities
                 .AsNoTracking()
                 .Where(order => order.IsActive)
-                .Where(order => order.PurchaseRequest.Branch.CompanyId == request.CompanyId)
-                .Where(order => visibleRequestIds.Contains(order.PurchaseRequestId));
+                .Where(order => order.PurchaseRequest.Branch.CompanyId == request.CompanyId);
+
+            if (!isAdministrator)
+            {
+                var visibleRequestIds = _visibilityService.Apply(
+                        _unitOfWork.PurchaseRequests.Entities,
+                        access.Role?.RoleType,
+                        request.UserId,
+                        access.Profile?.AreaId,
+                        access.Profile?.CostCenterId,
+                        access.Profile?.BranchId)
+                    .Select(pr => pr.Id);
+
+                purchaseOrdersQuery = purchaseOrdersQuery
+                    .Where(order => visibleRequestIds.Contains(order.PurchaseRequestId));
+            }
 
             if (request.AreaId.HasValue)
             {
@@ -57,6 +64,26 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
             {
                 purchaseOrdersQuery = purchaseOrdersQuery
                     .Where(order => order.PurchaseRequest.BranchId == request.BranchId);
+            }
+
+            if (request.PriorityLevel.HasValue)
+            {
+                purchaseOrdersQuery = purchaseOrdersQuery
+                    .Where(order => order.PurchaseRequest.PriorityLevel == request.PriorityLevel.Value);
+            }
+
+            if (request.Status.HasValue)
+            {
+                purchaseOrdersQuery = purchaseOrdersQuery
+                    .Where(order => order.Status == request.Status.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.PurchaseRequestCode))
+            {
+                var searchCode = request.PurchaseRequestCode.Trim().ToLower();
+                purchaseOrdersQuery = purchaseOrdersQuery
+                    .Where(order => order.PurchaseRequest.Code != null &&
+                                    order.PurchaseRequest.Code.ToLower().Contains(searchCode));
             }
 
             var totalRecords = await purchaseOrdersQuery.CountAsync(cancellationToken);

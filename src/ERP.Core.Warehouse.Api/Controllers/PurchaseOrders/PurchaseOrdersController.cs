@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using ERP.Core.Domain.Entities.Errors;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Infrastructure.Attributes;
 
 using ERP.Core.Warehouse.Api.Domain.Enums;
@@ -27,6 +28,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.PurchaseOrders
         public async Task<PagedResponse<PurchaseOrderDto>> GetPurchaseOrdersAsync([FromRoute] Guid company_id, [FromRoute] string module_code,
             [FromQuery] Guid? area_id = null,
             [FromQuery] Guid? branch_id = null,
+            [FromQuery] PriorityLevel? priority_level = null,
+            [FromQuery] PurchaseOrderStatus? status = null,
+            [FromQuery] string? purchase_request_code = null,
             [FromQuery] int page_number = 1,
             [FromQuery] int page_size = 10)
         {
@@ -34,13 +38,16 @@ namespace ERP.Core.Warehouse.Api.Controllers.PurchaseOrders
 
             return await _mediator.Send(new GetPurchaseOrdersQuery
             {
-                CompanyId  = company_id,
-                ModuleCode = module_code,
-                UserId     = Guid.Parse(userIdStr ?? ""),
-                AreaId     = area_id,
-                BranchId   = branch_id,
-                PageNumber = page_number,
-                PageSize   = page_size
+                CompanyId           = company_id,
+                ModuleCode          = module_code,
+                UserId              = Guid.Parse(userIdStr ?? ""),
+                AreaId              = area_id,
+                BranchId            = branch_id,
+                PriorityLevel       = priority_level,
+                Status              = status,
+                PurchaseRequestCode = purchase_request_code,
+                PageNumber          = page_number,
+                PageSize            = page_size
             });
         }
 
