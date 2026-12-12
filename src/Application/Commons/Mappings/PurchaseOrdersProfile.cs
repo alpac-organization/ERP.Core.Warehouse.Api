@@ -81,6 +81,28 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                             && item.Product.ProductUsageType == ProductUsageType.Operational)))
                 .ForPath(dest => dest.SentByUserInformation, opt => opt.MapFrom(src => src.SentByUser))
                 .ForPath(dest => dest.ReviewerUserInformation, opt => opt.MapFrom(src => src.ReviewedByUser))
+                .ForMember(dest => dest.RequestedByUserInformation, opt => opt.MapFrom(src => src.PurchaseRequest != null ? src.PurchaseRequest.RegistrationUser : null))
+                .ForMember(dest => dest.ApprovedByUserInformation, opt => opt.MapFrom(src => src.PurchaseRequest != null ? src.PurchaseRequest.UserRevision : null))
+                .ForMember(dest => dest.AccountingReviewerUserInformation, opt => opt.MapFrom(src =>
+                    src.PurchaseRequest != null && src.PurchaseRequest.AccountingReview != null
+                        ? src.PurchaseRequest.AccountingReview.ReviewedByUser
+                        : null))
+                .ForMember(dest => dest.AccountingReviewedAt, opt => opt.MapFrom(src =>
+                    src.PurchaseRequest != null && src.PurchaseRequest.AccountingReview != null
+                        ? (DateTime?)src.PurchaseRequest.AccountingReview.CreatedAt
+                        : null))
+                .ForMember(dest => dest.ManagementReviewerUserInformation, opt => opt.MapFrom(src =>
+                    src.PurchaseRequest != null && src.PurchaseRequest.ManagementReview != null && src.PurchaseRequest.ManagementReview.ReviewedByUser != null
+                        ? src.PurchaseRequest.ManagementReview.ReviewedByUser
+                        : src.ReviewedByUser))
+                .ForMember(dest => dest.ManagementReviewedAt, opt => opt.MapFrom(src =>
+                    src.PurchaseRequest != null && src.PurchaseRequest.ManagementReview != null
+                        ? (DateTime?)src.PurchaseRequest.ManagementReview.CreatedAt
+                        : null))
+                .ForMember(dest => dest.ProcessedByUserInformation, opt => opt.Ignore())
+                .ForMember(dest => dest.ProcessedAt, opt => opt.Ignore())
+                .ForMember(dest => dest.PurchaseRequestConcept, opt => opt.MapFrom(src =>
+                    src.PurchaseRequest != null ? src.PurchaseRequest.Concept : null))
                 .ForMember(dest => dest.Items, opt => opt.Ignore())
                 ;
 
