@@ -101,6 +101,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                         : null))
                 .ForMember(dest => dest.ProcessedByUserInformation, opt => opt.Ignore())
                 .ForMember(dest => dest.ProcessedAt, opt => opt.Ignore())
+                .ForMember(dest => dest.PurchaseRequestConcept, opt => opt.MapFrom(src =>
+                    src.PurchaseRequest != null ? src.PurchaseRequest.Concept : null))
                 .ForMember(dest => dest.Items, opt => opt.Ignore())
                 ;
 
