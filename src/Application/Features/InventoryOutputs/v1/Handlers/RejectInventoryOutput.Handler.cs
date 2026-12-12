@@ -70,7 +70,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
                 return (access, null, access.ErrorResponse);
 
             if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Supervisor))
-                return (access, null, _errorManager.ThrowUnauthorized<Unit>("No tiene acceso para realizar esta acción", "ERP:INVALID_ACCESS"));
+                return (access, null, _errorManager.ThrowForbidden<Unit>("No tiene acceso para realizar esta acción", "ERP:INVALID_ACCESS"));
 
             var output = await _unitOfWork.InventoryOutputs.Entities
                 .Include(o => o.SupplyRequest)

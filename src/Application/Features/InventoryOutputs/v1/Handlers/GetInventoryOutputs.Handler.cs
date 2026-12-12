@@ -23,15 +23,25 @@ public class GetInventoryOutputsHandler(IUnitOfWork unitOfWork, IErrorManager er
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, ct);
         if (!access.IsSuccess) return access.ErrorResponse!;
 
-        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Supervisor))
-            return _errorManager.ThrowUnauthorized<PagedResponse<GetInventoryOutputDto>>(
-                "No tienes acceso a realizar esta acción", "ERP:INVALID_ACCESS");
-
-        var branchId = access.Profile.BranchId;
+        var roleType = access.Role?.RoleType;
+        var isAdministrator = roleType == RoleType.Administrator;
+        var isManagerOrSupervisor = roleType is RoleType.Manager or RoleType.Supervisor;
 
         var outputsQuery = _unitOfWork.InventoryOutputs.Entities
-            .Where(output => output.BranchId == branchId && output.DeletedAt == null)
+            .Where(output => output.DeletedAt == null)
+            .Where(output => output.Branch.CompanyId == request.CompanyId)
             .AsNoTracking();
+
+        if (isManagerOrSupervisor)
+        {
+            outputsQuery = outputsQuery.Where(output => output.BranchId == access.Profile.BranchId);
+        }
+        else if (!isAdministrator)
+        {
+            outputsQuery = outputsQuery
+                .Where(output => output.BranchId == access.Profile.BranchId)
+                .Where(output => output.WorkAreaId == access.Profile.AreaId);
+        }
 
         outputsQuery = ApplyRequestFilters(outputsQuery, request);
 
