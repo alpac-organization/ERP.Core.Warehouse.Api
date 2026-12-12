@@ -6,8 +6,6 @@ using ERP.Core.Database.Domain.Entities.Inventory;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos;
 
-using PurchaseOrderCommands = ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Commands;
-
 namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 {
     public class InventoryEntryProfile : Profile
@@ -71,16 +69,6 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
     
     public static class InventoryEntryMapper
     {
-        public static InventoryEntry ToInventoryEntity(this PurchaseOrderCommands.ProcessPurchaseOrderEntryCommand command)
-        {
-            return new()
-            {
-                EntryType    = EntryType.Buy,
-                EntryStatus  = EntryStatus.PendingReview,
-                Observations = command.Observations
-            };
-        }
-
         public static InventoryEntryItemDetailDto ToItemDetailDto(
             this PurchaseOrderEntryAdditionalItem item,
             PurchaseOrderItem? orderItem,

@@ -1,11 +1,14 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Database.Domain.Enums;
+using ERP.Core.Database.Domain.Entities.Inventory;
 using ERP.Core.Database.Domain.Entities.Shopping;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
+using ERP.Core.Database.Application.Commons.Interfaces.Services;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Interfaces;
@@ -17,7 +20,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
     public partial class ConfirmPurchaseOrderHandler(
         IUnitOfWork unitOfWork,
         IErrorManager errorManager,
-        IPurchaseTaxService purchaseTaxService)
+        IPurchaseTaxService purchaseTaxService,
+        ICodeGenerator codeGenerator)
         : BaseValidatorHandler<ConfirmPurchaseOrderCommand, ConfirmPurchaseOrderResultDto>(unitOfWork, errorManager)
     {
         private sealed class ConfirmPurchaseOrderValidationException(string code, string message, bool isNotFound = false)
@@ -72,6 +76,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         .Include(order => order.PurchaseOrderItems.Where(item => item.DeletedAt == null))
                             .ThenInclude(item => item.Product)
                         .Include(order => order.PurchaseRequest)
+                            .ThenInclude(pr => pr.Branch)
+                        .Include(order => order.PurchaseRequest)
                             .ThenInclude(pr => pr.PurchaseRequestItems.Where(item => item.DeletedAt == null))
                                 .ThenInclude(item => item.Quotations.Where(q => q.IsActive && q.DeletedAt == null && q.IsAcceptedForPurchase))
                                     .ThenInclude(q => q.Supplier)
@@ -96,13 +102,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     }
 
                     var parentRequest = purchaseOrder.PurchaseRequest;
-                    if (parentRequest is null ||
-                        parentRequest.RequestType != PurchaseRequestType.Requisition ||
-                        parentRequest.Destination != DestinationRequest.ServiceOrder)
+                    if (parentRequest is null)
                     {
                         throw new ConfirmPurchaseOrderValidationException(
-                            "ERP:NON_OPERATIONAL_PURCHASE_ORDER",
-                            "Solo las órdenes de compra de requisiciones operacionales requieren procesamiento.");
+                            "ERP:PURCHASE_REQUEST_NOT_FOUND",
+                            "La solicitud de compra asociada a la orden no fue encontrada.",
+                            isNotFound: true);
                     }
 
                     var activeOrderItems = purchaseOrder.PurchaseOrderItems
@@ -112,12 +117,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     if (activeOrderItems.Count == 0 ||
                         activeOrderItems.Any(item =>
                             item.Product is null ||
-                            item.Product.DeletedAt != null ||
-                            item.Product.ProductUsageType != ProductUsageType.Operational))
+                            item.Product.DeletedAt != null))
                     {
                         throw new ConfirmPurchaseOrderValidationException(
-                            "ERP:NON_OPERATIONAL_PRODUCTS",
-                            "No se pueden procesar órdenes de compra que contengan productos no operativos.");
+                            "ERP:INVALID_PURCHASE_ORDER_ITEMS",
+                            "La orden de compra no contiene productos válidos para procesar.");
                     }
 
                     var activeOrderItemIds = activeOrderItems.Select(i => i.Id).ToHashSet();
@@ -155,11 +159,17 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         .ToDictionary(item => item.Id);
 
                     var remainingItems = new List<(PurchaseOrderItem OrderItem, PurchaseRequestItem? RequestItem, decimal RemainingQty)>();
+                    var processedOrderItems = new List<PurchaseOrderItem>();
 
                     foreach (var orderItem in activeOrderItems)
                     {
                         var processedQty = requestedItemsById.GetValueOrDefault(orderItem.Id, 0m);
                         var remainingQty = orderItem.Quantity - processedQty;
+
+                        if (processedQty > 0m)
+                        {
+                            processedOrderItems.Add(orderItem);
+                        }
 
                         PurchaseRequestItem? requestItem = null;
                         if (orderItem.PurchaseRequestItemId.HasValue)
@@ -228,7 +238,58 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         }
                     }
 
-                    purchaseOrder.Status = PurchaseOrderStatus.Processed;
+                    var requiresInventoryEntry =
+                        parentRequest.RequestType == PurchaseRequestType.Requisition &&
+                        parentRequest.Destination == DestinationRequest.ServiceOrder &&
+                        processedOrderItems.Count > 0 &&
+                        processedOrderItems.All(item =>
+                            item.Product is not null &&
+                            item.Product.DeletedAt == null &&
+                            item.Product.ProductUsageType == ProductUsageType.Operational);
+
+                    Guid? inventoryEntryId = null;
+                    string? inventoryEntryCode = null;
+
+                    if (requiresInventoryEntry)
+                    {
+                        var branchCode = (parentRequest.Branch?.BranchCode ?? string.Empty).ToUpperInvariant();
+                        var (isCodeGenerated, generatedEntryCode) = await codeGenerator.GenerateCodeToInventoryPendingInputs(branchCode, token);
+
+                        if (!isCodeGenerated || string.IsNullOrWhiteSpace(generatedEntryCode))
+                        {
+                            throw new ConfirmPurchaseOrderValidationException(
+                                "ERP:INVENTORY_ENTRY_CODE_ERROR",
+                                "Ocurrió un error al generar el código para la entrada de inventario.");
+                        }
+
+                        inventoryEntryCode = generatedEntryCode.ToUpperInvariant();
+                        var inventoryEntryEntity = new InventoryEntry
+                        {
+                            Id = Guid.NewGuid(),
+                            EntryType = EntryType.Buy,
+                            EntryStatus = EntryStatus.PendingReview,
+                            BranchId = parentRequest.BranchId,
+                            WorkAreaId = parentRequest.AreaId,
+                            PurchaseOrderId = purchaseOrder.Id,
+                            Code = inventoryEntryCode,
+                            AdditionalData = JsonSerializer.Serialize(
+                                new PurchaseOrderEntryAdditionalData
+                                {
+                                    PurchaseOrderId = purchaseOrder.Id,
+                                    ProcessedByUserId = access.User.Id,
+                                    ProcessedByUserName = access.User.Fullname
+                                },
+                                JsonManager.SnakeCaseOptions)
+                        };
+
+                        await _unitOfWork.InventoryEntries.RegisterInventoryEntry(inventoryEntryEntity);
+                        inventoryEntryId = inventoryEntryEntity.Id;
+                        purchaseOrder.Status = PurchaseOrderStatus.Generated;
+                    }
+                    else
+                    {
+                        purchaseOrder.Status = PurchaseOrderStatus.Processed;
+                    }
 
                     Guid? subRequestId = null;
                     string? subRequestCode = null;
@@ -296,7 +357,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         PurchaseOrderCode = purchaseOrder.Code,
                         IsPartial = remainingItems.Count > 0,
                         SubPurchaseRequestId = subRequestId,
-                        SubPurchaseRequestCode = subRequestCode
+                        SubPurchaseRequestCode = subRequestCode,
+                        InventoryEntryGenerated = requiresInventoryEntry,
+                        InventoryEntryId = inventoryEntryId,
+                        InventoryEntryCode = inventoryEntryCode
                     };
                 }, cancellationToken);
             }
