@@ -22,10 +22,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos
         public Guid? SupplierId { get; set; }
         public string? SupplierName { get; set; }
         public string? SupplierIdentification { get; set; }
-        public string? ProcessedByUserName { get; set; }
-        public string? RegisteredByUserName { get; set; }
+        public UserInformation? ProcessedByUserInformation { get; set; }
+        public DateTime? ProcessedAt { get; set; }
+        public UserInformation? RegisteredByUserInformation { get; set; }
         public DateTime? RegisteredAt { get; set; }
-        public string? ApprovedByUserName { get; set; }
+        public UserInformation? ApprovedByUserInformation { get; set; }
         public decimal? ExchangeRateApplied { get; set; }
         public DateOnly? ExchangeRateDate { get; set; }
         public List<InventoryEntryItemDetailDto> Items { get; set; } = [];
@@ -41,6 +42,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos
         public Guid ProductId { get; set; }
         public string? ProductName { get; set; }
         public string? ProductCode { get; set; }
+        public string? CategoryName { get; set; }
 
         public decimal Quantity { get; set; }
         public decimal UnitPrice { get; set; }
@@ -74,6 +76,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos
 
         public string? ProductName { get; set; }
         public string? ProductCode { get; set; }
+        public string? CategoryName { get; set; }
         public string? UnitMeasureName { get; set; }
         public string? UnitMeasureSymbol { get; set; }
 
