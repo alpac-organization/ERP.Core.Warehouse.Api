@@ -56,6 +56,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.PurchaseRequestItemId, opt => opt.MapFrom(src => src.Id))
                 .ForMember(dest => dest.ProductName, opt => opt.MapFrom(src => src.Product != null ? src.Product.ProductName : null))
                 .ForMember(dest => dest.ProductCode, opt => opt.MapFrom(src => src.Product != null ? src.Product.Code : null))
+                .ForMember(dest => dest.CategoryName, opt => opt.MapFrom(src =>
+                    src.Product != null && src.Product.Category != null ? src.Product.Category.Name : null))
                 .ForMember(dest => dest.UnitMeasureName, opt => opt.MapFrom(src =>
                     src.Product != null && src.Product.UnitMeasure != null ? src.Product.UnitMeasure.Name : null))
                 .ForMember(dest => dest.UnitMeasureSymbol, opt => opt.MapFrom(src =>
@@ -84,7 +86,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
             PurchaseOrderItem? orderItem,
             CostCenterInformation? costCenterInfo,
             Guid? fallbackSupplierId,
-            string? fallbackSupplierName)
+            string? fallbackSupplierName,
+            string? fallbackCategoryName = null)
         {
             return new InventoryEntryItemDetailDto
             {
@@ -94,6 +97,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 ProductId = item.ProductId,
                 ProductName = item.ProductName ?? orderItem?.Product?.ProductName,
                 ProductCode = item.ProductCode ?? orderItem?.Product?.Code,
+                CategoryName = orderItem?.Product?.Category?.Name ?? fallbackCategoryName,
                 Quantity = item.Quantity,
                 UnitPrice = item.UnitPrice,
                 Currency = item.OriginalCurrency ?? Currency.NIO,
@@ -127,6 +131,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 ProductId = orderItem.ProductId,
                 ProductName = orderItem.Product?.ProductName,
                 ProductCode = orderItem.Product?.Code,
+                CategoryName = orderItem.Product?.Category?.Name,
                 Quantity = orderItem.Quantity,
                 UnitPrice = orderItem.UnitPrice,
                 Currency = itemCurrency,

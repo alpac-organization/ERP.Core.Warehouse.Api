@@ -52,6 +52,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                         .ThenInclude(orderItem => orderItem.Product)
                             .ThenInclude(product => product.UnitMeasure)
                 .Include(entry => entry.PurchaseOrder)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseOrderItems)
+                        .ThenInclude(orderItem => orderItem.Product)
+                            .ThenInclude(product => product.Category)
+                .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.WorkArea)
                 .Include(entry => entry.PurchaseOrder)
@@ -77,6 +81,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                         .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
                             .ThenInclude(item => item.Product)
                                 .ThenInclude(product => product.UnitMeasure)
+                .Include(entry => entry.PurchaseOrder)
+                    .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
+                        .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
+                            .ThenInclude(item => item.Product)
+                                .ThenInclude(product => product.Category)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.PurchaseRequestItems)
@@ -142,17 +151,19 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             detail.SupplierId = purchaseOrder?.SupplierId;
             detail.SupplierName = supplierName;
             detail.SupplierIdentification = purchaseOrder?.Supplier?.IdentificationNumber;
-            detail.ApprovedByUserName = purchaseOrder?.ReviewedByUser?.Fullname;
+            detail.ApprovedByUserInformation = mapper.Map<UserInformation?>(purchaseOrder?.ReviewedByUser);
+            detail.ProcessedAt = purchaseOrder?.CreatedAt;
 
             if (inventoryEntry.EntryStatus == EntryStatus.ApprovedEntry)
             {
                 var entryKardex = await _unitOfWork.Kardex.Entities
                     .AsNoTracking()
+                    .Include(k => k.User)
                     .Where(k => k.InventoryEntryId == inventoryEntry.Id && k.DeletedAt == null)
                     .OrderBy(k => k.CreatedAt)
                     .Select(k => new
                     {
-                        RegisteredByUserName = k.User != null ? k.User.Fullname : null,
+                        k.User,
                         k.TransactionDate,
                         k.TransactionTime,
                         k.CreatedAt
@@ -161,7 +172,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
 
                 if (entryKardex is not null)
                 {
-                    detail.RegisteredByUserName = entryKardex.RegisteredByUserName;
+                    detail.RegisteredByUserInformation = mapper.Map<UserInformation?>(entryKardex.User);
                     detail.RegisteredAt = entryKardex.TransactionDate.ToDateTime(entryKardex.TransactionTime);
                 }
             }
@@ -189,7 +200,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             if (additionalData is not null)
             {
                 detail.PurchaseOrderId = additionalData.PurchaseOrderId ?? detail.PurchaseOrderId;
-                detail.ProcessedByUserName = additionalData.ProcessedByUserName;
                 detail.SupplierId = additionalData.SupplierId ?? detail.SupplierId;
                 detail.SupplierName = additionalData.SupplierName ?? detail.SupplierName;
                 detail.ExchangeRateApplied = additionalData.ExchangeRateApplied;
@@ -200,9 +210,24 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                         ImageId = image.ImageId,
                         ImageUrl = image.ImageUrl
                     })];
+
+                if (additionalData.ProcessedByUserId.HasValue && additionalData.ProcessedByUserId.Value != Guid.Empty)
+                {
+                    if (purchaseOrder?.ReviewedByUser?.Id == additionalData.ProcessedByUserId.Value)
+                    {
+                        detail.ProcessedByUserInformation = detail.ApprovedByUserInformation;
+                    }
+                    else
+                    {
+                        var processedUser = await _unitOfWork.Users.Entities
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(u => u.Id == additionalData.ProcessedByUserId.Value, cancellationToken);
+                        detail.ProcessedByUserInformation = mapper.Map<UserInformation?>(processedUser);
+                    }
+                }
             }
 
-            detail.ProcessedByUserName ??= purchaseOrder?.ReviewedByUser?.Fullname;
+            detail.ProcessedByUserInformation ??= detail.ApprovedByUserInformation;
 
             if (additionalData?.Items is { Count: > 0 })
             {
@@ -216,6 +241,22 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                         .AsNoTracking()
                         .Where(cc => missingCostCenterIds.Contains(cc.Id))
                         .ToDictionaryAsync(cc => cc.Id, cancellationToken)
+                    : [];
+
+                List<Guid> missingCategoryProductIds = [.. additionalData.Items
+                    .Where(item =>
+                        !item.PurchaseOrderItemId.HasValue ||
+                        !orderItemsById.TryGetValue(item.PurchaseOrderItemId.Value, out var existingOrderItem) ||
+                        existingOrderItem.Product?.Category is null)
+                    .Select(item => item.ProductId)
+                    .Distinct()];
+
+                Dictionary<Guid, string?> extraCategoryNamesByProductId = missingCategoryProductIds.Count > 0
+                    ? await _unitOfWork.Products.Entities
+                        .AsNoTracking()
+                        .Where(p => missingCategoryProductIds.Contains(p.Id))
+                        .Select(p => new { p.Id, CategoryName = p.Category != null ? p.Category.Name : null })
+                        .ToDictionaryAsync(p => p.Id, p => p.CategoryName, cancellationToken)
                     : [];
 
                 detail.Items = [.. additionalData.Items
@@ -233,11 +274,14 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                             orderItem?.Product?.CostCenter,
                             purchaseRequest?.CostCenter);
 
+                        extraCategoryNamesByProductId.TryGetValue(item.ProductId, out var fallbackCategoryName);
+
                         return item.ToItemDetailDto(
                             orderItem,
                             costCenterInfo,
                             detail.SupplierId,
-                            detail.SupplierName);
+                            detail.SupplierName,
+                            fallbackCategoryName);
                     })];
             }
             else if (orderItemsById.Count > 0)
