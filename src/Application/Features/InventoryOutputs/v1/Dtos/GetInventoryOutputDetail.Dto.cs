@@ -27,6 +27,7 @@ public class InventoryOutputStockInformationDto
 {
     public Guid InventoryStockId { get; set; }
     public Guid ProductId { get; set; }
+    public string? ProductCode { get; set; }
     public decimal AvailableQuantity { get; set; }
     public decimal WeightedAverageCost { get; set; }
     public ProductStockStatus Status { get; set; }
