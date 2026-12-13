@@ -13,6 +13,8 @@ public class GetSupplyRequestDetailDto : GetSupplyRequestDto
     public OperationalOrderInformation OperationalOrderInformation { get; set; } = default!;
     public List<ItemDetail> Items { get; set; } = [];
     public string? ApprovedByUserChiefName { get; set; }
+    public string? ApprovedByUserChiefPictureUrl { get; set; }
+    public DateTime? ApprovedAt { get; set; }
     public string? AnnulledByUserChiefName { get; set; }
 
     // Info del flujo manual (Equipment, Customer, Duca/Transport)

@@ -60,11 +60,13 @@ public class GetSupplyRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManage
         var supplyRequestsMapped = mapper.Map<GetSupplyRequestDetailDto>(supplyRequestsDetail);
 
         supplyRequestsMapped.ApprovedByUserChiefName = approvedByUserChief?.Fullname;
+        supplyRequestsMapped.ApprovedByUserChiefPictureUrl = approvedByUserChief?.PictureUrl;
         supplyRequestsMapped.AnnulledByUserChiefName = annulledByUserChief?.Fullname;
 
         var output = supplyRequestsDetail.InventoryOutput;
         if (output is not null && output.DeletedAt == null)
         {
+            supplyRequestsMapped.ApprovedAt = output.CreatedAt;
             supplyRequestsMapped.InventoryOutputId = output.Id;
             supplyRequestsMapped.InventoryOutputCode = output.Code;
             supplyRequestsMapped.InventoryOutputStatus = output.Status;
