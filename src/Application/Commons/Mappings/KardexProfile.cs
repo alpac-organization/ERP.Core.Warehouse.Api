@@ -1,6 +1,7 @@
 using AutoMapper;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Inventory;
+using ERP.Core.Warehouse.Api.Application.Helpers.Inventory;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Dtos;
 
 namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
@@ -150,7 +151,9 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.InventoryOutputCreatedAt, opt => opt.MapFrom(src =>
                     src.InventoryOutput != null ? (DateTime?)src.InventoryOutput.CreatedAt : null))
                 .ForMember(dest => dest.InventoryOutputObservations, opt => opt.MapFrom(src =>
-                    src.InventoryOutput != null ? src.InventoryOutput.Observations : null))
+                    src.InventoryOutput != null
+                        ? InventoryOutputEvidenceHelper.ExtractObservations(src.InventoryOutput.Observations)
+                        : null))
                 .ForMember(dest => dest.ReasonRemovalDescription, opt => opt.MapFrom(src =>
                     src.InventoryOutput != null && src.InventoryOutput.ReasonsInventoryRemoval != null
                         ? src.InventoryOutput.ReasonsInventoryRemoval.Description

@@ -106,6 +106,8 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                 "La salida de inventario no fue encontrada.", "ERP:INVENTORY_OUTPUT_NOT_FOUND");
 
         var detail = mapper.Map<GetInventoryOutputDetailDto>(output);
+        detail.Observations = InventoryOutputEvidenceHelper.ExtractObservations(output.Observations);
+        detail.EvidenceImages = InventoryOutputEvidenceHelper.ExtractEvidenceImages(output.Observations);
 
         var stockEntities = new List<ERP.Core.Database.Domain.Entities.Inventory.ProductStock>();
         if (output.FuelRequest?.ProductStock != null)
