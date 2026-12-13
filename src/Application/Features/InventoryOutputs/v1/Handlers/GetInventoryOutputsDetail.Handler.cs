@@ -26,11 +26,11 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, ct);
         if (!access.IsSuccess) return access.ErrorResponse!;
 
-        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Supervisor))
-            return _errorManager.ThrowUnauthorized<GetInventoryOutputDetailDto>(
-                "No tienes acceso a realizar esta acción", "ERP:INVALID_ACCESS");
+        var roleType = access.Role?.RoleType;
+        var isAdministrator = roleType == RoleType.Administrator;
+        var isManagerOrSupervisor = roleType is RoleType.Manager or RoleType.Supervisor;
 
-        var output = await _unitOfWork.InventoryOutputs.Entities
+        var outputQuery = _unitOfWork.InventoryOutputs.Entities
             .Cast<OutputEntity>()
             .AsNoTracking()
             .Include(o => o.Branch)
@@ -85,7 +85,21 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             .Include(o => o.FuelRequest)
                 .ThenInclude(f => f.Customer)
             .Include(o => o.ReasonsInventoryRemoval)
-            .FirstOrDefaultAsync(o => o.Id == request.InventoryOutputId && o.DeletedAt == null, ct);
+            .Where(o => o.Id == request.InventoryOutputId && o.DeletedAt == null)
+            .Where(o => o.Branch.CompanyId == request.CompanyId);
+
+        if (isManagerOrSupervisor)
+        {
+            outputQuery = outputQuery.Where(o => o.BranchId == access.Profile.BranchId);
+        }
+        else if (!isAdministrator)
+        {
+            outputQuery = outputQuery
+                .Where(o => o.BranchId == access.Profile.BranchId)
+                .Where(o => o.WorkAreaId == access.Profile.AreaId);
+        }
+
+        var output = await outputQuery.FirstOrDefaultAsync(ct);
 
         if (output is null)
             return _errorManager.ThrowNotFound<GetInventoryOutputDetailDto>(
