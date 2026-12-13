@@ -10,6 +10,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos
 
         public string? PurchaseOrderCode { get; set; }
 
+        public string? PurchaseRequestCode { get; set; }
+
         public PaymentCondition PaymentCondition { get; set; }
 
         public string? PaymentRequestCode { get; set; }
