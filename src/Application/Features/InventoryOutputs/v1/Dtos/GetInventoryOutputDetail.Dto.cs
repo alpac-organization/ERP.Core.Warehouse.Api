@@ -54,10 +54,14 @@ public class InventoryOutputReturnSummaryDto
     public InventoryReturnStatus Status { get; set; }
     public InventoryReturnResolutionType? ResolutionType { get; set; }
     public decimal TotalReturnedQuantity { get; set; }
+    public string? UnitMeasureName { get; set; }
+    public string? UnitMeasureSymbol { get; set; }
     public string RequestedByUserName { get; set; } = default!;
     public string? RequestedByUserEmail { get; set; }
+    public string? RequestedByUserPictureUrl { get; set; }
     public string? ApprovedByUserName { get; set; }
     public string? ApprovedByUserEmail { get; set; }
+    public string? ApprovedByUserPictureUrl { get; set; }
     public DateTime? ApprovedAt { get; set; }
     public DateTime CreatedAt { get; set; }
 }
