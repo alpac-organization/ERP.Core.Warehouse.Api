@@ -33,14 +33,18 @@ public class InventoryReturnDetailDto
 
     public string RequestedByUserName { get; set; } = default!;
     public string? RequestedByUserEmail { get; set; }
+    public string? RequestedByUserPictureUrl { get; set; }
     public string? ApprovedByUserName { get; set; }
     public string? ApprovedByUserEmail { get; set; }
+    public string? ApprovedByUserPictureUrl { get; set; }
     public DateTime? ApprovedAt { get; set; }
     public string? ReceivedByUserName { get; set; }
     public string? ReceivedByUserEmail { get; set; }
+    public string? ReceivedByUserPictureUrl { get; set; }
     public DateTime? ReceivedAt { get; set; }
     public string? ResolvedByUserName { get; set; }
     public string? ResolvedByUserEmail { get; set; }
+    public string? ResolvedByUserPictureUrl { get; set; }
     public DateTime? ResolvedAt { get; set; }
     public DateTime CreatedAt { get; set; }
 
