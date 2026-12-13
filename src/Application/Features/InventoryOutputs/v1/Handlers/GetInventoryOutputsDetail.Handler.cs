@@ -12,7 +12,6 @@ using ERP.Core.Warehouse.Api.Application.Helpers.Inventory;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Queries;
-using ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Dtos;
 
 using OutputEntity = ERP.Core.Database.Domain.Entities.Inventory.InventoryOutputs;
 
@@ -202,20 +201,6 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                 };
             })];
         }
-
-        var kardexMovements = await _unitOfWork.Kardex.Entities
-            .AsNoTracking()
-            .Include(k => k.Product)
-                .ThenInclude(p => p.UnitMeasure)
-            .Include(k => k.InventoryOutput)
-                .ThenInclude(o => o!.SupplyRequest)
-            .Include(k => k.InventoryOutput)
-                .ThenInclude(o => o!.FuelRequest)
-            .Where(k => k.InventoryOutputId == output.Id)
-            .OrderByDescending(k => k.CreatedAt)
-            .ToListAsync(ct);
-
-        detail.KardexMovements = mapper.Map<List<KardexDto>>(kardexMovements);
 
         if (output.DispatchedByUserId.HasValue)
         {
