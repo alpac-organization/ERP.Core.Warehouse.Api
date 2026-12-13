@@ -91,7 +91,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
         #region Filtros de busqueda
         private static IQueryable<PurchaseRequest> ApplyRequestFilters(IQueryable<PurchaseRequest> query, GetPurchaseRequestsQuery request, AccessValidationResult<PagedResponse<PurchaseRequestDto>> access)
         {
-            if (request.AreaId.HasValue)
+            if (access.Role?.RoleType == RoleType.Administrator && request.AreaId.HasValue)
             {
                 query = query
                     .Where(pr => pr.AreaId == request.AreaId);
@@ -139,7 +139,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                     .Where(pr => pr.RequestType == request.RequestType);
             }
  
-            if (request.BranchId.HasValue)
+            if (access.Role?.RoleType == RoleType.Administrator && request.BranchId.HasValue)
             {
                 query = query
                     .Where(pr => pr.BranchId == request.BranchId);
