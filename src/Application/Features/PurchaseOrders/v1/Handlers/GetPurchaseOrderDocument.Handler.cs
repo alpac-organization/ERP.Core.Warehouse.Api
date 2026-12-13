@@ -161,6 +161,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
             {
                 PurchaseOrderId = purchaseOrder.Id,
                 PurchaseOrderCode = purchaseOrder.Code,
+                PurchaseRequestCode = purchaseOrder.PurchaseRequest.Code,
                 PaymentCondition = ResolvePaymentCondition(purchaseOrder.Supplier),
                 PaymentRequestCode = purchaseOrder.PaymentRequest?.Code,
                 ProformaNumber = proformaNumber,
