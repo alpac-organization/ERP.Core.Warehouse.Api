@@ -126,6 +126,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             .Include(r => r.RequestedByUser)
             .Include(r => r.ApprovedByUser)
             .Include(r => r.Items)
+                .ThenInclude(i => i.UnitMeasure)
             .Where(r => r.InventoryOutputId == output.Id && r.DeletedAt == null)
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync(ct);
@@ -150,20 +151,39 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             }
         }
 
-        detail.Returns = [.. outputReturns.Select(r => new InventoryOutputReturnSummaryDto
+        detail.Returns = [.. outputReturns.Select(r =>
         {
-            InventoryReturnId = r.Id,
-            Code = r.Code,
-            Reason = r.Reason,
-            Status = r.Status,
-            ResolutionType = r.ResolutionType,
-            TotalReturnedQuantity = r.Items.Where(i => i.DeletedAt == null).Sum(i => i.ReturnedQuantity),
-            RequestedByUserName = r.RequestedByUser?.Fullname ?? string.Empty,
-            RequestedByUserEmail = r.RequestedByUser?.Email,
-            ApprovedByUserName = r.ApprovedByUser?.Fullname,
-            ApprovedByUserEmail = r.ApprovedByUser?.Email,
-            ApprovedAt = r.ApprovedAt,
-            CreatedAt = r.CreatedAt
+            var activeItems = r.Items.Where(i => i.DeletedAt == null).ToList();
+            var distinctUnitNames = activeItems
+                .Select(i => i.UnitMeasure?.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct()
+                .ToList();
+            var distinctUnitSymbols = activeItems
+                .Select(i => i.UnitMeasure?.Symbol)
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct()
+                .ToList();
+
+            return new InventoryOutputReturnSummaryDto
+            {
+                InventoryReturnId = r.Id,
+                Code = r.Code,
+                Reason = r.Reason,
+                Status = r.Status,
+                ResolutionType = r.ResolutionType,
+                TotalReturnedQuantity = activeItems.Sum(i => i.ReturnedQuantity),
+                UnitMeasureName = distinctUnitNames.Count == 1 ? distinctUnitNames[0] : null,
+                UnitMeasureSymbol = distinctUnitSymbols.Count == 1 ? distinctUnitSymbols[0] : null,
+                RequestedByUserName = r.RequestedByUser?.Fullname ?? string.Empty,
+                RequestedByUserEmail = r.RequestedByUser?.Email,
+                RequestedByUserPictureUrl = r.RequestedByUser?.PictureUrl,
+                ApprovedByUserName = r.ApprovedByUser?.Fullname,
+                ApprovedByUserEmail = r.ApprovedByUser?.Email,
+                ApprovedByUserPictureUrl = r.ApprovedByUser?.PictureUrl,
+                ApprovedAt = r.ApprovedAt,
+                CreatedAt = r.CreatedAt
+            };
         })];
 
         if (stockEntities.Count > 0)
