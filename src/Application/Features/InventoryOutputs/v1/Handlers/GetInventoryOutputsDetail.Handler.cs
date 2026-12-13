@@ -185,6 +185,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                 {
                     InventoryStockId = stock.Id,
                     ProductId = stock.ProductId,
+                    ProductCode = stock.Product?.Code,
                     AvailableQuantity = stock.AvailableQuantity,
                     WeightedAverageCost = stock.WeightedAverageCost,
                     Status = stock.Status,
