@@ -15,9 +15,13 @@ public class GetInventoryOutputDetailDto
     public List<KardexDto> KardexMovements { get; set; } = [];
     public List<InventoryOutputReturnSummaryDto> Returns { get; set; } = [];
     public string? RequestedByUserEmail { get; set; }
+    public string? RequestedByUserPictureUrl { get; set; }
     public string? ApprovedByUserEmail { get; set; }
+    public string? ApprovedByUserPictureUrl { get; set; }
+    public DateTime? ApprovedAt { get; set; }
     public string? DispatchedByUserName { get; set; }
     public string? DispatchedByUserEmail { get; set; }
+    public string? DispatchedByUserPictureUrl { get; set; }
     public DateTime? DispatchedAt { get; set; }
     public string? DispatchedJustification { get; set; }
 

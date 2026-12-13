@@ -81,8 +81,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
             if (output is null)
                 return (access, null, _errorManager.ThrowNotFound<Unit>("La salida de inventario no fue encontrada.", "ERP:INVENTORY_OUTPUT_NOT_FOUND"));
 
-            if (output.Status != InventoryOutputsStatus.OutputPending)
-                return (access, null, _errorManager.ThrowBadRequest<Unit>("Solo se puede rechazar una salida pendiente.", "ERP:INVENTORY_OUTPUT_NOT_PENDING"));
+            if (output.Status != InventoryOutputsStatus.InProgress)
+                return (access, null, _errorManager.ThrowBadRequest<Unit>("Solo se puede rechazar una salida cuando el despacho ya fue iniciado.", "ERP:INVENTORY_OUTPUT_NOT_IN_PROGRESS"));
 
             return (access, output, null);
         }

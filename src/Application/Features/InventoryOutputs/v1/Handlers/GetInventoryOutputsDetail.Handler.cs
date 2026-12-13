@@ -223,9 +223,13 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
 
             detail.DispatchedByUserName = dispatchUser?.Fullname;
             detail.DispatchedByUserEmail = dispatchUser?.Email;
+            detail.DispatchedByUserPictureUrl = dispatchUser?.PictureUrl;
         }
 
-        detail.RequestedByUserEmail = output.SupplyRequest?.User?.Email ?? output.FuelRequest?.User?.Email;
+        var requestingUser = output.SupplyRequest?.User ?? output.FuelRequest?.User;
+        detail.RequestedByUserEmail = requestingUser?.Email;
+        detail.RequestedByUserPictureUrl = requestingUser?.PictureUrl;
+        detail.ApprovedAt = output.CreatedAt;
 
         if (detail.SupplyRequestDetail is not null && output.SupplyRequest != null)
         {
@@ -244,6 +248,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             detail.SupplyRequestDetail.ApprovedByUserChiefName = approvedBy?.Fullname;
             detail.SupplyRequestDetail.AnnulledByUserChiefName = annulledBy?.Fullname;
             detail.ApprovedByUserEmail = approvedBy?.Email;
+            detail.ApprovedByUserPictureUrl = approvedBy?.PictureUrl;
 
             detail.SupplyRequestDetail.EquipmentInformation = output.SupplyRequest.Equipment is null
                 ? null
@@ -273,6 +278,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             detail.FuelRequestDetail.ApprovedByUserChiefName = approvedBy?.Fullname;
             detail.FuelRequestDetail.AnnulledByUserChiefName = annulledBy?.Fullname;
             detail.ApprovedByUserEmail = approvedBy?.Email;
+            detail.ApprovedByUserPictureUrl = approvedBy?.PictureUrl;
 
             detail.FuelRequestDetail.WarehouseInformation = output.FuelRequest.Warehouse is null
                 ? null!
