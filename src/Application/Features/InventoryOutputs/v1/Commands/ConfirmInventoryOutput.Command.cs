@@ -8,5 +8,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Comman
     {
         [JsonIgnore]
         public Guid InventoryOutputId { get; set; }
+
+        public List<string> EvidenceImagesBase64 { get; set; } = [];
     }
 }
