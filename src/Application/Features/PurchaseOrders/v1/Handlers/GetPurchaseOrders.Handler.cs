@@ -54,13 +54,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     .Where(order => visibleRequestIds.Contains(order.PurchaseRequestId));
             }
 
-            if (request.AreaId.HasValue)
+            if (isAdministrator && request.AreaId.HasValue)
             {
                 purchaseOrdersQuery = purchaseOrdersQuery
                     .Where(order => order.PurchaseRequest.AreaId == request.AreaId);
             }
 
-            if (request.BranchId.HasValue)
+            if (isAdministrator && request.BranchId.HasValue)
             {
                 purchaseOrdersQuery = purchaseOrdersQuery
                     .Where(order => order.PurchaseRequest.BranchId == request.BranchId);

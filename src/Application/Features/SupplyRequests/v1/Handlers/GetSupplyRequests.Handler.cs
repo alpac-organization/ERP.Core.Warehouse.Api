@@ -23,14 +23,15 @@ public class GetSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager erro
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, ct);
         if (!access.IsSuccess) return access.ErrorResponse!;
 
-        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Supervisor or RoleType.Operator))
+        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager or RoleType.Supervisor or RoleType.Operator))
             return _errorManager.ThrowUnauthorized<PagedResponse<GetSupplyRequestDto>>(
                 "No tienes acceso a realizar esta acción", "ERP:INVALID_ACCESS");
 
         var branchId = access.Profile.BranchId;
+        var isAdministrator = access.Role?.RoleType == RoleType.Administrator;
 
         var supplyRequestsQuery = _unitOfWork.SupplyRequests.Entities
-            .ApplyBaseSupplyRequestFilter(branchId, request.Code, request.Status)
+            .ApplyBaseSupplyRequestFilter(branchId, request.Code, request.Status, isAdministrator, request.CompanyId)
             .AsNoTracking();
 
         supplyRequestsQuery = ApplyRequestFilters(supplyRequestsQuery, request);

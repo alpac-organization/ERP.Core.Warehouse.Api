@@ -15,22 +15,22 @@ using ERP.Core.Warehouse.Api.Application.Features.FuelRequests.v1.Queries;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.FuelRequests.v1.Handlers;
 
-public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorManager, IMapper mapper)
-    : BaseValidatorHandler<GetFuelRequestsQuery, PagedResponse<GetFuelRequestDto>>(unitOfWork, errorManager)
+public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorManager, IMapper mapper) : BaseValidatorHandler<GetFuelRequestsQuery, PagedResponse<GetFuelRequestDto>>(unitOfWork, errorManager)
 {
     public override async Task<PagedResponse<GetFuelRequestDto>> Handle(GetFuelRequestsQuery request, CancellationToken ct)
     {
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, ct);
         if (!access.IsSuccess) return access.ErrorResponse!;
 
-        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Supervisor or RoleType.Operator))
+        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager or RoleType.Supervisor or RoleType.Operator))
             return _errorManager.ThrowUnauthorized<PagedResponse<GetFuelRequestDto>>(
                 "No tienes acceso a realizar esta acción", "ERP:INVALID_ACCESS");
 
         var branchId = access.Profile.BranchId;
+        var isAdministrator = access.Role?.RoleType == RoleType.Administrator;
 
         var fuelRequestsQuery = _unitOfWork.FuelRequests.Entities
-            .ApplyBaseSupplyRequestFilter(branchId, request.Code, request.Status)
+            .ApplyBaseSupplyRequestFilter(branchId, request.Code, request.Status, isAdministrator, request.CompanyId)
             .AsNoTracking();
 
         fuelRequestsQuery = ApplyRequestFilters(fuelRequestsQuery, request);
