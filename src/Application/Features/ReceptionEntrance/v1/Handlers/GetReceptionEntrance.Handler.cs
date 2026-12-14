@@ -1,12 +1,12 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Application.Commons.Interfaces;
 
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
-using ERP.Core.Database.Domain.Enums;
 
-using ERP.Core.Warehouse.Api.Domain.Entities.Bases;
 using ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Queries;
 
@@ -79,7 +79,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
         {
             if (!isSearch)
             {
-                var targetDate = request.Date ?? DateOnly.FromDateTime(DateTime.UtcNow);
+                var targetDate = request.Date ?? DateOnly.FromDateTime(NicaraguaTime.Now());
                 var start = new DateTime(targetDate.Year, targetDate.Month, targetDate.Day, 0, 0, 0, DateTimeKind.Utc);
                 var end = start.AddDays(1);
 
@@ -155,9 +155,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
 
             var filteredQuery = ApplyNonDateFilters(baseQuery, request);
 
-            var targetDateOnly = request.Date.HasValue
-                ? request.Date.Value
-                : DateOnly.FromDateTime(DateTime.UtcNow);
+            var targetDateOnly = request.Date ?? DateOnly.FromDateTime(NicaraguaTime.Now());
 
             var dayStart = new DateTime(targetDateOnly.Year, targetDateOnly.Month, targetDateOnly.Day, 0, 0, 0, DateTimeKind.Utc);
             var dayEnd = dayStart.AddDays(1);
