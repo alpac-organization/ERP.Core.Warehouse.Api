@@ -88,8 +88,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
 
                 #endregion
 
-                // Se suben las imágenes una sola vez, antes de la transacción de códigos,
-                // para no mantener la transacción abierta durante llamadas a S3.
                 foreach (var productItem in purchaseRequest.PurchaseRequestItems)
                 {
                     await UploadItemImagesAsync(productItem, cancellationToken);
@@ -102,9 +100,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             {
                 await _unitOfWork.ExecuteWithUniqueCodeRetryAsync(async token =>
                 {
-                    // El código se genera en lote: el primero de cada tipo consulta la base
-                    // y los siguientes se obtienen incrementando el consecutivo, evitando
-                    // que varias solicitudes del mismo lote compartan el mismo código.
                     var lastCodeByRequestType = new Dictionary<PurchaseRequestType, string>();
 
                     foreach (var purchaseRequest in preparedRequests)

@@ -141,10 +141,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 }
 
                 requisitionPending.Status = AccountingReviewStatus.Approved;
+                requisitionPending.ReviewedByUserId = access.User.Id;
             }
             else
             {
                 requisitionPending.Status = AccountingReviewStatus.Rejected;
+                requisitionPending.ReviewedByUserId = access.User.Id;
             }
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);

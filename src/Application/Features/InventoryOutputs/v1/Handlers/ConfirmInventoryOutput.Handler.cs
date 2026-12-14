@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 
 using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Interfaces.AWS;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Inventory;
@@ -24,13 +25,50 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
     public class ConfirmInventoryOutputHandler(
         IUnitOfWork unitOfWork, IErrorManager errorManager,
         IEmailNotificationService emailService,
+        IS3StorageService s3StorageService,
         ILogger<ConfirmInventoryOutputHandler> logger)
         : BaseValidatorHandler<ConfirmInventoryOutputCommand, Unit>(unitOfWork, errorManager)
     {
+        private const int MaxEvidenceImages = 10;
+
         public override async Task<Unit> Handle(ConfirmInventoryOutputCommand request, CancellationToken ct)
         {
             var (access, output, error) = await ValidateAndLoadOutputAsync(request, ct);
             if (error is not null) return error ?? Unit.Value;
+
+            var validEvidenceImages = (request.EvidenceImagesBase64 ?? [])
+                .Where(img => !string.IsNullOrWhiteSpace(img))
+                .ToList();
+
+            if (validEvidenceImages.Count == 0)
+            {
+                return _errorManager.ThrowBadRequest<Unit>(
+                    "Debe adjuntar al menos una imagen de evidencia de la entrega.",
+                    "ERP:MISSING_EVIDENCE");
+            }
+
+            if (validEvidenceImages.Count > MaxEvidenceImages)
+            {
+                return _errorManager.ThrowBadRequest<Unit>(
+                    $"Solo se permiten hasta {MaxEvidenceImages} imágenes de evidencia.",
+                    "ERP:TOO_MANY_EVIDENCES");
+            }
+
+            var evidenceImages = new List<EntryEvidenceImage>(validEvidenceImages.Count);
+            foreach (var image in validEvidenceImages)
+            {
+                var imageUrl = await s3StorageService.UploadImageAsync(
+                    "Warehouse",
+                    "InventoryOutputs",
+                    image,
+                    ct);
+
+                evidenceImages.Add(new EntryEvidenceImage
+                {
+                    ImageId = Guid.NewGuid(),
+                    ImageUrl = imageUrl
+                });
+            }
 
             var now = DateTime.UtcNow;
             var localNow = NicaraguaTime.Now();
@@ -57,6 +95,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
             output.Status = InventoryOutputsStatus.Dispatched;
             output.DispatchedAt = now;
             output.DispatchedByUserId = request.UserId;
+            output.Observations = InventoryOutputEvidenceHelper.Serialize(output.Observations, evidenceImages);
 
             await _unitOfWork.InventoryOutputs.UpdateAsync(output);
             await _unitOfWork.SaveChangesAsync(ct);
@@ -72,7 +111,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
                 return (access, null, access.ErrorResponse);
 
             if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Supervisor))
-                return (access, null, _errorManager.ThrowUnauthorized<Unit>("No tiene acceso para realizar esta acción", "ERP:INVALID_ACCESS"));
+                return (access, null, _errorManager.ThrowForbidden<Unit>("No tiene acceso para realizar esta acción", "ERP:INVALID_ACCESS"));
 
             var output = await _unitOfWork.InventoryOutputs.Entities
                 .Include(o => o.SupplyRequest)

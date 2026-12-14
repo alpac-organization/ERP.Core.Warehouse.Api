@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using ERP.Core.Domain.Entities.Errors;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Infrastructure.Attributes;
 
 using ERP.Core.Warehouse.Api.Domain.Enums;
@@ -8,7 +9,6 @@ using ERP.Core.Warehouse.Api.Domain.Entities.Bases;
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Queries;
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Commands;
-using ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Dtos;
 
 using ERP.Core.Warehouse.Api.Controllers.ApiBase;
 
@@ -27,6 +27,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.PurchaseOrders
         public async Task<PagedResponse<PurchaseOrderDto>> GetPurchaseOrdersAsync([FromRoute] Guid company_id, [FromRoute] string module_code,
             [FromQuery] Guid? area_id = null,
             [FromQuery] Guid? branch_id = null,
+            [FromQuery] PriorityLevel? priority_level = null,
+            [FromQuery] PurchaseOrderStatus? status = null,
+            [FromQuery] string? purchase_request_code = null,
             [FromQuery] int page_number = 1,
             [FromQuery] int page_size = 10)
         {
@@ -34,13 +37,16 @@ namespace ERP.Core.Warehouse.Api.Controllers.PurchaseOrders
 
             return await _mediator.Send(new GetPurchaseOrdersQuery
             {
-                CompanyId  = company_id,
-                ModuleCode = module_code,
-                UserId     = Guid.Parse(userIdStr ?? ""),
-                AreaId     = area_id,
-                BranchId   = branch_id,
-                PageNumber = page_number,
-                PageSize   = page_size
+                CompanyId           = company_id,
+                ModuleCode          = module_code,
+                UserId              = Guid.Parse(userIdStr ?? ""),
+                AreaId              = area_id,
+                BranchId            = branch_id,
+                PriorityLevel       = priority_level,
+                Status              = status,
+                PurchaseRequestCode = purchase_request_code,
+                PageNumber          = page_number,
+                PageSize            = page_size
             });
         }
 
@@ -81,17 +87,16 @@ namespace ERP.Core.Warehouse.Api.Controllers.PurchaseOrders
         }
 
         [Tags("Ordenes de compras")]
-        [HttpPost("companies/{company_id}/modules/{module_code}/purchase-orders/{purchase_order_id}/process-entry")]
-        [ProducesResponseType(typeof(CreatedResult), StatusCodes.Status201Created)]
+        [HttpPost("companies/{company_id}/modules/{module_code}/purchase-orders/{purchase_order_id}/process-order")]
+        [ProducesResponseType(typeof(ConfirmPurchaseOrderResultDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<CreatedResult> ProcessPurchaseOrderEntryAsync(
+        public async Task<ConfirmPurchaseOrderResultDto> ConfirmPurchaseOrderAsync(
             [FromRoute] Guid company_id,
             [FromRoute] string module_code,
             [FromRoute] Guid purchase_order_id,
-            [FromBody] ProcessPurchaseOrderEntryCommand payload
-        )
+            [FromBody] ConfirmPurchaseOrderCommand payload)
         {
             var userIdStr = HttpContext.Items["UserId"] as string;
 
@@ -100,51 +105,30 @@ namespace ERP.Core.Warehouse.Api.Controllers.PurchaseOrders
             payload.PurchaseOrderId = purchase_order_id;
             payload.UserId          = Guid.Parse(userIdStr ?? "");
 
-            await _mediator.Send(payload);
-
-            return Created();
+            return await _mediator.Send(payload);
         }
 
-        [Tags("Reportes")]
-        [HttpGet("companies/{company_id}/modules/{module_code}/reports/transfer-request/{purchase_order_id}")]
-        [ProducesResponseType(typeof(TransferRequestReportDto), StatusCodes.Status200OK)]
+        [Tags("Ordenes de compras")]
+        [HttpGet("companies/{company_id}/modules/{module_code}/purchase-orders/{purchase_order_id}/document-generator")]
+        [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<TransferRequestReportDto> GetTransferRequestReportAsync(
+        public async Task<object> GetPurchaseOrderDocumentAsync(
             [FromRoute] Guid company_id,
             [FromRoute] string module_code,
-            [FromRoute] Guid purchase_order_id)
+            [FromRoute] Guid purchase_order_id,
+            [FromQuery] PurchaseOrderDocumentType document_type = PurchaseOrderDocumentType.PurchaseOrder)
         {
             var userIdStr = HttpContext.Items["UserId"] as string;
 
-            return await _mediator.Send(new GetPurchaseOrderReportDataQuery
+            return await _mediator.Send(new GetPurchaseOrderDocumentQuery
             {
                 CompanyId       = company_id,
                 ModuleCode      = module_code,
                 UserId          = Guid.Parse(userIdStr ?? ""),
                 PurchaseOrderId = purchase_order_id,
-                PaymentMethod   = PaymentMethod.BankTransfer
-            });
-        }
-
-        [Tags("Reportes")]
-        [HttpGet("companies/{company_id}/modules/{module_code}/reports/purchase-order/{purchase_order_id}")]
-        [ProducesResponseType(typeof(PurchaseOrderReportDto), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<PurchaseOrderReportDto> GetPurchaseOrderReportAsync(
-            [FromRoute] Guid company_id,
-            [FromRoute] string module_code,
-            [FromRoute] Guid purchase_order_id)
-        {
-            var userIdStr = HttpContext.Items["UserId"] as string;
-
-            return await _mediator.Send(new GetPurchaseOrderReportQuery
-            {
-                CompanyId       = company_id,
-                ModuleCode      = module_code,
-                UserId          = Guid.Parse(userIdStr ?? ""),
-                PurchaseOrderId = purchase_order_id
+                DocumentType    = document_type
             });
         }
     }

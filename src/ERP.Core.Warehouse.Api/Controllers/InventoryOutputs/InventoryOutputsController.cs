@@ -107,7 +107,8 @@ public class InventoryOutputsController(IMediator mediator) : ApiControllerBase
     public async Task<NoContentResult> ConfirmInventoryOutputAsync(
         [FromRoute] Guid company_id,
         [FromRoute] string module_code,
-        [FromRoute] Guid inventory_output_id)
+        [FromRoute] Guid inventory_output_id,
+        [FromBody] ConfirmInventoryOutputCommand? body = null)
     {
         var userIdStr = HttpContext.Items["UserId"] as string;
 
@@ -116,7 +117,8 @@ public class InventoryOutputsController(IMediator mediator) : ApiControllerBase
             CompanyId = company_id,
             ModuleCode = module_code,
             InventoryOutputId = inventory_output_id,
-            UserId = Guid.Parse(userIdStr ?? "")
+            UserId = Guid.Parse(userIdStr ?? ""),
+            EvidenceImagesBase64 = body?.EvidenceImagesBase64 ?? []
         };
 
         await mediator.Send(payload);

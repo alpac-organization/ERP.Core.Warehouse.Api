@@ -12,7 +12,6 @@ using ERP.Core.Warehouse.Api.Application.Helpers.Inventory;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Queries;
-using ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Dtos;
 
 using OutputEntity = ERP.Core.Database.Domain.Entities.Inventory.InventoryOutputs;
 
@@ -26,11 +25,11 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, ct);
         if (!access.IsSuccess) return access.ErrorResponse!;
 
-        if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Supervisor))
-            return _errorManager.ThrowUnauthorized<GetInventoryOutputDetailDto>(
-                "No tienes acceso a realizar esta acción", "ERP:INVALID_ACCESS");
+        var roleType = access.Role?.RoleType;
+        var isAdministrator = roleType == RoleType.Administrator;
+        var isManagerOrSupervisor = roleType is RoleType.Manager or RoleType.Supervisor;
 
-        var output = await _unitOfWork.InventoryOutputs.Entities
+        var outputQuery = _unitOfWork.InventoryOutputs.Entities
             .Cast<OutputEntity>()
             .AsNoTracking()
             .Include(o => o.Branch)
@@ -85,13 +84,29 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             .Include(o => o.FuelRequest)
                 .ThenInclude(f => f.Customer)
             .Include(o => o.ReasonsInventoryRemoval)
-            .FirstOrDefaultAsync(o => o.Id == request.InventoryOutputId && o.DeletedAt == null, ct);
+            .Where(o => o.Id == request.InventoryOutputId && o.DeletedAt == null)
+            .Where(o => o.Branch.CompanyId == request.CompanyId);
+
+        if (isManagerOrSupervisor)
+        {
+            outputQuery = outputQuery.Where(o => o.BranchId == access.Profile.BranchId);
+        }
+        else if (!isAdministrator)
+        {
+            outputQuery = outputQuery
+                .Where(o => o.BranchId == access.Profile.BranchId)
+                .Where(o => o.WorkAreaId == access.Profile.AreaId);
+        }
+
+        var output = await outputQuery.FirstOrDefaultAsync(ct);
 
         if (output is null)
             return _errorManager.ThrowNotFound<GetInventoryOutputDetailDto>(
                 "La salida de inventario no fue encontrada.", "ERP:INVENTORY_OUTPUT_NOT_FOUND");
 
         var detail = mapper.Map<GetInventoryOutputDetailDto>(output);
+        detail.Observations = InventoryOutputEvidenceHelper.ExtractObservations(output.Observations);
+        detail.EvidenceImages = InventoryOutputEvidenceHelper.ExtractEvidenceImages(output.Observations);
 
         var stockEntities = new List<ERP.Core.Database.Domain.Entities.Inventory.ProductStock>();
         if (output.FuelRequest?.ProductStock != null)
@@ -111,6 +126,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             .Include(r => r.RequestedByUser)
             .Include(r => r.ApprovedByUser)
             .Include(r => r.Items)
+                .ThenInclude(i => i.UnitMeasure)
             .Where(r => r.InventoryOutputId == output.Id && r.DeletedAt == null)
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync(ct);
@@ -135,20 +151,39 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             }
         }
 
-        detail.Returns = [.. outputReturns.Select(r => new InventoryOutputReturnSummaryDto
+        detail.Returns = [.. outputReturns.Select(r =>
         {
-            InventoryReturnId = r.Id,
-            Code = r.Code,
-            Reason = r.Reason,
-            Status = r.Status,
-            ResolutionType = r.ResolutionType,
-            TotalReturnedQuantity = r.Items.Where(i => i.DeletedAt == null).Sum(i => i.ReturnedQuantity),
-            RequestedByUserName = r.RequestedByUser?.Fullname ?? string.Empty,
-            RequestedByUserEmail = r.RequestedByUser?.Email,
-            ApprovedByUserName = r.ApprovedByUser?.Fullname,
-            ApprovedByUserEmail = r.ApprovedByUser?.Email,
-            ApprovedAt = r.ApprovedAt,
-            CreatedAt = r.CreatedAt
+            var activeItems = r.Items.Where(i => i.DeletedAt == null).ToList();
+            var distinctUnitNames = activeItems
+                .Select(i => i.UnitMeasure?.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct()
+                .ToList();
+            var distinctUnitSymbols = activeItems
+                .Select(i => i.UnitMeasure?.Symbol)
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct()
+                .ToList();
+
+            return new InventoryOutputReturnSummaryDto
+            {
+                InventoryReturnId = r.Id,
+                Code = r.Code,
+                Reason = r.Reason,
+                Status = r.Status,
+                ResolutionType = r.ResolutionType,
+                TotalReturnedQuantity = activeItems.Sum(i => i.ReturnedQuantity),
+                UnitMeasureName = distinctUnitNames.Count == 1 ? distinctUnitNames[0] : null,
+                UnitMeasureSymbol = distinctUnitSymbols.Count == 1 ? distinctUnitSymbols[0] : null,
+                RequestedByUserName = r.RequestedByUser?.Fullname ?? string.Empty,
+                RequestedByUserEmail = r.RequestedByUser?.Email,
+                RequestedByUserPictureUrl = r.RequestedByUser?.PictureUrl,
+                ApprovedByUserName = r.ApprovedByUser?.Fullname,
+                ApprovedByUserEmail = r.ApprovedByUser?.Email,
+                ApprovedByUserPictureUrl = r.ApprovedByUser?.PictureUrl,
+                ApprovedAt = r.ApprovedAt,
+                CreatedAt = r.CreatedAt
+            };
         })];
 
         if (stockEntities.Count > 0)
@@ -171,6 +206,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                 {
                     InventoryStockId = stock.Id,
                     ProductId = stock.ProductId,
+                    ProductCode = stock.Product?.Code,
                     AvailableQuantity = stock.AvailableQuantity,
                     WeightedAverageCost = stock.WeightedAverageCost,
                     Status = stock.Status,
@@ -186,20 +222,6 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             })];
         }
 
-        var kardexMovements = await _unitOfWork.Kardex.Entities
-            .AsNoTracking()
-            .Include(k => k.Product)
-                .ThenInclude(p => p.UnitMeasure)
-            .Include(k => k.InventoryOutput)
-                .ThenInclude(o => o!.SupplyRequest)
-            .Include(k => k.InventoryOutput)
-                .ThenInclude(o => o!.FuelRequest)
-            .Where(k => k.InventoryOutputId == output.Id)
-            .OrderByDescending(k => k.CreatedAt)
-            .ToListAsync(ct);
-
-        detail.KardexMovements = mapper.Map<List<KardexDto>>(kardexMovements);
-
         if (output.DispatchedByUserId.HasValue)
         {
             var dispatchUser = await _unitOfWork.Users.Entities
@@ -208,9 +230,13 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
 
             detail.DispatchedByUserName = dispatchUser?.Fullname;
             detail.DispatchedByUserEmail = dispatchUser?.Email;
+            detail.DispatchedByUserPictureUrl = dispatchUser?.PictureUrl;
         }
 
-        detail.RequestedByUserEmail = output.SupplyRequest?.User?.Email ?? output.FuelRequest?.User?.Email;
+        var requestingUser = output.SupplyRequest?.User ?? output.FuelRequest?.User;
+        detail.RequestedByUserEmail = requestingUser?.Email;
+        detail.RequestedByUserPictureUrl = requestingUser?.PictureUrl;
+        detail.ApprovedAt = output.CreatedAt;
 
         if (detail.SupplyRequestDetail is not null && output.SupplyRequest != null)
         {
@@ -229,6 +255,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             detail.SupplyRequestDetail.ApprovedByUserChiefName = approvedBy?.Fullname;
             detail.SupplyRequestDetail.AnnulledByUserChiefName = annulledBy?.Fullname;
             detail.ApprovedByUserEmail = approvedBy?.Email;
+            detail.ApprovedByUserPictureUrl = approvedBy?.PictureUrl;
 
             detail.SupplyRequestDetail.EquipmentInformation = output.SupplyRequest.Equipment is null
                 ? null
@@ -258,6 +285,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             detail.FuelRequestDetail.ApprovedByUserChiefName = approvedBy?.Fullname;
             detail.FuelRequestDetail.AnnulledByUserChiefName = annulledBy?.Fullname;
             detail.ApprovedByUserEmail = approvedBy?.Email;
+            detail.ApprovedByUserPictureUrl = approvedBy?.PictureUrl;
 
             detail.FuelRequestDetail.WarehouseInformation = output.FuelRequest.Warehouse is null
                 ? null!

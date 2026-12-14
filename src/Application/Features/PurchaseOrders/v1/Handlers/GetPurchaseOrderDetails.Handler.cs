@@ -1,7 +1,10 @@
+using System.Text.Json;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Utils;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Bases;
 using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Database.Domain.Entities.Shopping;
@@ -35,16 +38,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
 
             var profileCompanyId = access.Profile!.CompanyId;
 
-            var visibleRequestIds = _visibilityService.Apply(
-                    _unitOfWork.PurchaseRequests.Entities,
-                    access.Role?.RoleType,
-                    request.UserId,
-                    access.Profile?.AreaId,
-                    access.Profile?.CostCenterId,
-                    access.Profile?.BranchId)
-                .Select(pr => pr.Id);
-
-            var purchaseOrder = await _unitOfWork.PurchaseOrders.Entities
+            var query = _unitOfWork.PurchaseOrders.Entities
                 .Include(order => order.Supplier)
                 .Include(order => order.SentByUser)
                     .ThenInclude(user => user.Profiles
@@ -61,7 +55,24 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                 .Include(order => order.PurchaseOrderItems)
                     .ThenInclude(item => item.Product)
                         .ThenInclude(item => item.CostCenter)
+                .Include(order => order.PurchaseOrderItems)
+                    .ThenInclude(item => item.Product)
+                        .ThenInclude(item => item.UnitMeasure)
 
+                .Include(order => order.PurchaseRequest)
+                    .ThenInclude(pr => pr.RegistrationUser)
+                .Include(order => order.PurchaseRequest)
+                    .ThenInclude(pr => pr.UserRevision)
+                .Include(order => order.PurchaseRequest)
+                    .ThenInclude(pr => pr.AccountingReview)
+                        .ThenInclude(review => review!.ReviewedByUser)
+                .Include(order => order.PurchaseRequest)
+                    .ThenInclude(pr => pr.ManagementReview)
+                        .ThenInclude(review => review!.ReviewedByUser)
+                .Include(order => order.PurchaseRequest)
+                    .ThenInclude(pr => pr.ManagementReview)
+                        .ThenInclude(review => review!.SentByUser)
+                .Include(order => order.InventoryEntry)
                 .Include(order => order.PurchaseRequest)
                     .ThenInclude(pr => pr.PurchaseRequestItems)
                         .ThenInclude(item => item.Quotations.Where(quotation =>
@@ -72,9 +83,27 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
 
                 .AsNoTracking()
                 .AsSplitQuery()
-                .Where(order => order.Id == request.PurchaseOrderId)
-                .Where(order => visibleRequestIds.Contains(order.PurchaseRequestId))
-                .FirstOrDefaultAsync(cancellationToken);
+                .Where(order => order.Id == request.PurchaseOrderId);
+
+            if (access.Role?.RoleType == RoleType.Administrator)
+            {
+                query = query.Where(order => order.PurchaseRequest.Branch.CompanyId == request.CompanyId);
+            }
+            else
+            {
+                var visibleRequestIds = _visibilityService.Apply(
+                        _unitOfWork.PurchaseRequests.Entities,
+                        access.Role?.RoleType,
+                        request.UserId,
+                        access.Profile?.AreaId,
+                        access.Profile?.CostCenterId,
+                        access.Profile?.BranchId)
+                    .Select(pr => pr.Id);
+
+                query = query.Where(order => visibleRequestIds.Contains(order.PurchaseRequestId));
+            }
+
+            var purchaseOrder = await query.FirstOrDefaultAsync(cancellationToken);
 
             if (purchaseOrder is null)
             {
@@ -83,6 +112,48 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
 
             var mapped = _mapper.Map<PurchaseOrderDetailsDto>(purchaseOrder);
             mapped.Items = BuildItems(purchaseOrder);
+
+            if (purchaseOrder.Status != PurchaseOrderStatus.Pending)
+            {
+                mapped.ProcessedAt = purchaseOrder.InventoryEntry?.CreatedAt
+                    ?? purchaseOrder.CreatedAt;
+
+                if (!string.IsNullOrWhiteSpace(purchaseOrder.InventoryEntry?.AdditionalData))
+                {
+                    try
+                    {
+                        var additional = JsonSerializer.Deserialize<PurchaseOrderEntryAdditionalData>(
+                            purchaseOrder.InventoryEntry.AdditionalData,
+                            JsonManager.SnakeCaseOptions);
+
+                        if (additional?.ProcessedByUserId is Guid processedByUserId)
+                        {
+                            var processedByUser = await _unitOfWork.Users.Entities
+                                .AsNoTracking()
+                                .Where(u => u.Id == processedByUserId)
+                                .FirstOrDefaultAsync(cancellationToken);
+
+                            if (processedByUser is not null)
+                            {
+                                mapped.ProcessedByUserInformation = _mapper.Map<UserInformation>(processedByUser);
+                            }
+                            else if (!string.IsNullOrWhiteSpace(additional.ProcessedByUserName))
+                            {
+                                mapped.ProcessedByUserInformation = new UserInformation
+                                {
+                                    UserId = processedByUserId,
+                                    Fullname = additional.ProcessedByUserName
+                                };
+                            }
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // Ignore malformed additional_data JSON
+                    }
+                }
+            }
+
             return mapped;
         }
 
@@ -95,6 +166,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                 .ToDictionary(group => group.Key, group => group.First());
 
             return purchaseOrder.PurchaseOrderItems
+                .Where(orderItem => orderItem.DeletedAt == null)
                 .Select(orderItem => new PurchaseOrderDetailItemDto
                 {
                     PurchaseOrderItemId = orderItem.Id,
@@ -102,6 +174,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     ProductId = orderItem.ProductId,
                     ProductName = orderItem.Product?.ProductName,
                     ProductCode = orderItem.Product?.Code,
+                    UnitMeasureName = orderItem.Product?.UnitMeasure?.Name,
+                    UnitMeasureSymbol = orderItem.Product?.UnitMeasure?.Symbol,
                     CostCenterInformation = MapCostCenter(orderItem.Product?.CostCenter),
                     Quantity = orderItem.Quantity,
                     UnitPrice = orderItem.UnitPrice,

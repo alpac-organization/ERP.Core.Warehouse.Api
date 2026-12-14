@@ -39,11 +39,18 @@ public static class SupplyRequestSharedHelper
         return (branchCode, null);
     }
 
-    public static IQueryable<T> ApplyBaseSupplyRequestFilter<T>(this IQueryable<T> query, Guid branchId, string? code,
-        OutflowStatus? status) where T : BaseSupplyRequest
+    public static IQueryable<T> ApplyBaseSupplyRequestFilter<T>(
+        this IQueryable<T> query,
+        Guid branchId,
+        string? code,
+        OutflowStatus? status,
+        bool isAdministrator = false,
+        Guid? companyId = null) where T : BaseSupplyRequest
     {
         query = query.Where(request =>
-            request.BranchId == branchId
+            (isAdministrator && companyId.HasValue
+                ? request.Branch.CompanyId == companyId.Value
+                : request.BranchId == branchId)
             && request.DeletedAt == null
             && (request.OutflowStatus == OutflowStatus.PendingReview
                 || request.CreatedAt >= DateTime.UtcNow.AddDays(-7)));
@@ -60,9 +67,21 @@ public static class SupplyRequestSharedHelper
     public static IQueryable<T> ApplyRequestAccessFilter<T, TResponse>(this IQueryable<T> query, AccessValidationResult<TResponse> access)
         where T : BaseSupplyRequest
     {
+        if (access.Role?.RoleType == RoleType.Administrator)
+        {
+            return query;
+        }
+
         if (access.Role?.RoleType == RoleType.Operator)
         {
             return query.Where(request => request.RequestedByUserId == access.Profile.UserId);
+        }
+
+        if (access.Role?.RoleType == RoleType.Manager)
+        {
+            return query.Where(request =>
+                request.WorkAreaId == access.Profile.AreaId ||
+                request.RequestedByUserId == access.Profile.UserId);
         }
 
         return query.Where(request => request.WorkAreaId == access.Profile.AreaId);
