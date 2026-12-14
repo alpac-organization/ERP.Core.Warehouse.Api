@@ -1,6 +1,7 @@
 using MediatR;
 using System.Text.Json;
 
+using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Application.Commons.Interfaces.AWS;
 
@@ -10,9 +11,9 @@ using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Services;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
+using ERP.Core.Database.Domain.Entities.Operations;
 using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
 using ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Commands;
-using ERP.Core.Database.Domain.Entities.Operations;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handlers
 {
@@ -124,7 +125,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Handl
                         assignmentOperational = ReceptionEntranceMapper.FromReceptionToAssignmentOperationalEntity(request.CustomsDeclarationInformation);
    
                         //Verifiquemos si esta fuera de horario de ventanilla para poder dejarlo insertar esta información.     
-                        if (!IsWithinAllowedCustomsWindow(DateTime.Now.TimeOfDay))
+                        if (!IsWithinAllowedCustomsWindow(NicaraguaTime.Now().TimeOfDay))
                         {
                             return _errorManager.ThrowBadRequest<Unit>(
                                 "La información de declaración de aduana solo puede registrarse de 5:00 pm a 8:00 am o de 12:00 pm a 1:00 pm",
