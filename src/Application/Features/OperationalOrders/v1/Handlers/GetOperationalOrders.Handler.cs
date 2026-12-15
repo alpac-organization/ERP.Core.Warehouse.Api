@@ -81,8 +81,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             var totalRecords = await operationalOrdersQuery.CountAsync(cancellationToken);
 
             var operationalOrders = await operationalOrdersQuery
-                .OrderByDescending(purs => purs.IsAlerted)
-                    .ThenByDescending(purs => purs.Reception != null ? purs.Reception.ReceptionCode : null)
+                .OrderByDescending(purs => purs.Reception != null ? purs.Reception.ReceptionCode : null)
                     .ThenByDescending(purs => purs.CreatedAt)
                     .ThenByDescending(purs => purs.Status == OperationalOrderStatus.PendingDocument)
                 .Skip((request.PageNumber - 1) * request.PageSize)
