@@ -27,6 +27,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.Equipment
         public async Task<PagedResponse<EquipmentDto>> GetEquipmentsAsync([FromRoute] Guid company_id, [FromRoute] string module_code,
             [FromQuery] EquipmentType? type,
             [FromQuery] Guid? branch_id = null,
+            [FromQuery] bool? is_active = true,
             [FromQuery] int page_number = 1,
             [FromQuery] int page_size = 10
         )
@@ -40,6 +41,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.Equipment
                 UserId = Guid.Parse(userIdStr ?? ""),
                 Type = type,
                 BranchId = branch_id,
+                IsActive = is_active,
                 PageNumber = page_number,
                 PageSize = page_size
             });
