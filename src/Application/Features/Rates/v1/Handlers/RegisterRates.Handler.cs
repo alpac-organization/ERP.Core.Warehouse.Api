@@ -22,7 +22,7 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
     private sealed record RateCatalogContext(
         IReadOnlyDictionary<Guid, ServicesCategory> Categories,
         IReadOnlyDictionary<Guid, ChargeItem> ChargeItems,
-        IReadOnlyDictionary<Guid, ProductPresentation> ProductPresentations);
+        IReadOnlyDictionary<Guid, MerchandisePresentation> MerchandisePresentations);
 
     public override async Task<Unit> Handle(RegisterRatesCommand request, CancellationToken cancellationToken)
     {
@@ -111,9 +111,9 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
     {
         var categoryIds = items.Select(r => r.ServicesCategoryId).Distinct().ToList();
         var chargeItemIds = items.Select(r => r.ChargeItemId).Distinct().ToList();
-        var productPresentationIds = items
-            .Where(r => r.ProductPresentationId.HasValue)
-            .Select(r => r.ProductPresentationId!.Value)
+        var merchandisePresentationIds = items
+            .Where(r => r.MerchandisePresentationId.HasValue)
+            .Select(r => r.MerchandisePresentationId!.Value)
             .Distinct()
             .ToList();
 
@@ -127,10 +127,10 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
-        var productPresentations = productPresentationIds.Count == 0
+        var merchandisePresentations = merchandisePresentationIds.Count == 0
             ? []
-            : await _unitOfWork.ProductPresentations.Entities
-                .Where(pp => productPresentationIds.Contains(pp.Id) && pp.DeletedAt == null)
+            : await _unitOfWork.MerchandisePresentations.Entities
+                .Where(pp => merchandisePresentationIds.Contains(pp.Id) && pp.DeletedAt == null)
                 .AsNoTracking()
                 .ToListAsync(cancellationToken);
 
@@ -144,7 +144,7 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 "Uno o más rubros no existen.",
                 "ERP:CHARGE_ITEM_NOT_FOUND");
 
-        if (productPresentations.Count != productPresentationIds.Count)
+        if (merchandisePresentations.Count != merchandisePresentationIds.Count)
             _errorManager.ThrowNotFound<Unit>(
                 "Una o más presentaciones de producto no existen.",
                 "ERP:PRODUCT_PRESENTATION_NOT_FOUND");
@@ -152,7 +152,7 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
         return new RateCatalogContext(
             categories.ToDictionary(c => c.Id),
             chargeItems.ToDictionary(ci => ci.Id),
-            productPresentations.ToDictionary(pp => pp.Id));
+            merchandisePresentations.ToDictionary(pp => pp.Id));
     }
 
     private void ValidateItems(
@@ -244,7 +244,7 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
         {
             if (existingKeys.Contains(RatesMapper.GetRateKey(item, isCustomer)))
                 _errorManager.ThrowBadRequest<Unit>(
-                    ExistingDuplicateMessage(isCustomer, item.ProductPresentationId.HasValue),
+                    ExistingDuplicateMessage(isCustomer, item.MerchandisePresentationId.HasValue),
                     "ERP:RATE_DUPLICATED");
         }
     }
@@ -288,7 +288,7 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 null,
                 item.ServicesCategoryId,
                 item.ChargeItemId,
-                item.ProductPresentationId,
+                item.MerchandisePresentationId,
                 item.RateType,
                 item.ValorType,
                 item.BillingPeriod,
@@ -312,7 +312,7 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 r.IsActive &&
                 r.DeletedAt == null &&
                 r.ChargeItem.DeletedAt == null &&
-                (r.ProductPresentationId == null || r.ProductPresentation == null || r.ProductPresentation.DeletedAt == null),
+                (r.MerchandisePresentationId == null || r.MerchandisePresentation == null || r.MerchandisePresentation.DeletedAt == null),
                 cancellationToken);
     }
 
@@ -322,7 +322,7 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
             source.Id,
             source.ChargeItem.ServicesCategoryId,
             source.ChargeItemId,
-            source.ProductPresentationId,
+            source.MerchandisePresentationId,
             source.RateType,
             source.ValorType,
             source.BillingPeriod,
@@ -350,11 +350,11 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 r.DeletedAt == null &&
                 chargeItemIds.Contains(r.ChargeItemId) &&
                 r.ValidFrom.Date == validFrom)
-            .Select(r => new { r.ChargeItemId, r.RateType, r.ValorType, r.ProductPresentationId })
+            .Select(r => new { r.ChargeItemId, r.RateType, r.ValorType, r.MerchandisePresentationId })
             .ToListAsync(cancellationToken);
 
         return [.. existing.Select(r =>
-            RatesMapper.GetRateKey(r.ChargeItemId, r.RateType, r.ValorType, r.ProductPresentationId, isCustomer))];
+            RatesMapper.GetRateKey(r.ChargeItemId, r.RateType, r.ValorType, r.MerchandisePresentationId, isCustomer))];
     }
 
     #endregion Resolución de ítems

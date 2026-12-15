@@ -18,7 +18,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.IsAlerted, opt => opt.MapFrom(src => src.OperationalOrder.IsAlerted))
                 .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder.PoCode))
                 .ForMember(dest => dest.ReceptionCode, opt => opt.MapFrom(src => src.OperationalOrder.Reception.ReceptionCode))
-                .ForMember(dest => dest.OperationalOrderConsigneeId, opt => opt.MapFrom(src => src.OperationalOrderConsigneeId));
+                .ForMember(dest => dest.OperationalOrderConsigneeId, opt => opt.MapFrom(src => src.OperationalOrderConsigneeId))
+                .ForMember(dest => dest.MerchandiseName, opt => opt.MapFrom(src => src.Merchandise != null ? src.Merchandise.Name : null));
 
             CreateMap<AssignmentOperational, AssignmentOperationalDetailsDto>()
                 .ForPath(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.Warehouse))
@@ -71,7 +72,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 IsActive = true,
                 Status = AssignmentOperationalStatus.None,
                 Observations = command.Observations,
-                Merchandise = command.Merchandise,
+                MerchandiseId = command.MerchandiseId,
+                MerchandisePresentationId = command.MerchandisePresentationId,
                 WarehouseId = command.WarehouseId,
                 DestinationType = command.DestinationType ?? DestinationType.Warehouse,
                 MerchandiseDescription = command.MerchandiseDescription,

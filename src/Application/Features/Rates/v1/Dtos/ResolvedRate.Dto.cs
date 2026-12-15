@@ -9,7 +9,7 @@ public sealed record RateRegistrationItem(
     Guid? SourceRateId,
     Guid ServicesCategoryId,
     Guid ChargeItemId,
-    Guid? ProductPresentationId,
+    Guid? MerchandisePresentationId,
     RateType RateType,
     ValorRateType ValorType,
     BillingPeriod? BillingPeriod,
@@ -28,4 +28,4 @@ public readonly record struct RateKey(
     Guid ChargeItemId,
     RateType? RateType,
     ValorRateType? ValorType,
-    Guid? ProductPresentationId);
+    Guid? MerchandisePresentationId);

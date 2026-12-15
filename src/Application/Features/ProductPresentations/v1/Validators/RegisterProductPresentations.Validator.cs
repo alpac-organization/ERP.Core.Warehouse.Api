@@ -9,6 +9,9 @@ public class RegisterProductPresentationsValidator : BaseRequestValidator<Regist
 {
     public RegisterProductPresentationsValidator()
     {
+        RuleFor(x => x.MerchandiseId)
+            .NotEmpty().WithMessage("La mercadería es requerida.");
+
         RuleFor(x => x.Presentations)
             .NotNull().WithMessage("Debe indicar al menos una presentación.")
             .Must(p => p is { Count: > 0 }).WithMessage("Debe indicar al menos una presentación.");

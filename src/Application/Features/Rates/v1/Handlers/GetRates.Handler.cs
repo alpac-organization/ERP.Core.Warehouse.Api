@@ -32,8 +32,8 @@ public class GetRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManage
         if (request.RateType.HasValue)
             ratesQuery = ratesQuery.Where(r => r.RateType == request.RateType.Value);
 
-        if (request.ProductPresentationId.HasValue)
-            ratesQuery = ratesQuery.Where(r => r.ProductPresentationId == request.ProductPresentationId.Value);
+        if (request.MerchandisePresentationId.HasValue)
+            ratesQuery = ratesQuery.Where(r => r.MerchandisePresentationId == request.MerchandisePresentationId.Value);
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
@@ -47,7 +47,7 @@ public class GetRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManage
         var rates = await ratesQuery
             .Include(r => r.ChargeItem)
                 .ThenInclude(ci => ci.ServicesCategory)
-            .Include(r => r.ProductPresentation)
+            .Include(r => r.MerchandisePresentation)
             .OrderBy(r => r.ChargeItem.ServicesCategory.Name)
             .ThenBy(r => r.ChargeItem.Name)
             .ThenByDescending(r => r.CreatedAt)

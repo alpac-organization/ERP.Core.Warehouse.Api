@@ -17,9 +17,12 @@ public class GetProductPresentationsHandler(IUnitOfWork _unitOfWork, IErrorManag
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, cancellationToken);
         if (!access.IsSuccess) return access.ErrorResponse!;
 
-        var presentationsQuery = _unitOfWork.ProductPresentations.Entities
+        var presentationsQuery = _unitOfWork.MerchandisePresentations.Entities
             .Where(p => p.DeletedAt == null)
             .AsNoTracking();
+
+        if (request.MerchandiseId.HasValue)
+            presentationsQuery = presentationsQuery.Where(p => p.MerchandiseId == request.MerchandiseId.Value);
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
@@ -31,7 +34,8 @@ public class GetProductPresentationsHandler(IUnitOfWork _unitOfWork, IErrorManag
             .OrderBy(p => p.Name)
             .Select(p => new ProductPresentationDto
             {
-                ProductPresentationId = p.Id,
+                MerchandisePresentationId = p.Id,
+                MerchandiseId = p.MerchandiseId,
                 Name = p.Name
             })
             .ToListAsync(cancellationToken);

@@ -29,7 +29,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.Rates
             [FromQuery] Guid? services_category_id,
             [FromQuery] Guid? charge_item_id,
             [FromQuery] Database.Domain.Enums.RateType? rate_type,
-            [FromQuery] Guid? product_presentation_id,
+            [FromQuery] Guid? merchandise_presentation_id,
             [FromQuery] string? search,
             CancellationToken cancellationToken)
         {
@@ -41,7 +41,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.Rates
                 ServicesCategoryId = services_category_id,
                 ChargeItemId = charge_item_id,
                 RateType = rate_type,
-                ProductPresentationId = product_presentation_id,
+                MerchandisePresentationId = merchandise_presentation_id,
                 Search = search
             }, cancellationToken);
         }
@@ -80,7 +80,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.Rates
             [FromQuery] Guid? services_category_id,
             [FromQuery] Guid? charge_item_id,
             [FromQuery] Database.Domain.Enums.RateType? rate_type,
-            [FromQuery] Guid? product_presentation_id,
+            [FromQuery] Guid? merchandise_presentation_id,
             [FromQuery] string? search,
             CancellationToken cancellationToken)
         {
@@ -93,7 +93,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.Rates
                 ServicesCategoryId = services_category_id,
                 ChargeItemId = charge_item_id,
                 RateType = rate_type,
-                ProductPresentationId = product_presentation_id,
+                MerchandisePresentationId = merchandise_presentation_id,
                 Search = search
             }, cancellationToken);
         }

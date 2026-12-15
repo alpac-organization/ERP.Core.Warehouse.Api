@@ -120,7 +120,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             // Cada llamada con items agrega nuevas AssignmentOperational.
 
             var validMerchandises = (request.Merchandises ?? [])
-                .Where(m => !string.IsNullOrWhiteSpace(m.Merchandise)
+                .Where(m => m.MerchandiseId.HasValue
+                            || m.MerchandisePresentationId.HasValue
                             || !string.IsNullOrWhiteSpace(m.MerchandiseDescription))
                 .ToList();
 
@@ -270,19 +271,79 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             List<MerchandiseCreate> incoming,
             Guid userId)
         {
-            // --- Duplicados de nombre entre items ---
+            // --- Validaciones de catálogo ---
 
-            var duplicateNames = incoming
-                .Where(m => !string.IsNullOrWhiteSpace(m.Merchandise))
-                .GroupBy(m => m.Merchandise!.Trim(), StringComparer.OrdinalIgnoreCase)
-                .Where(g => g.Count() > 1)
-                .Select(g => g.Key)
+            var merchandiseIds = incoming
+                .Where(m => m.MerchandiseId.HasValue)
+                .Select(m => m.MerchandiseId!.Value)
+                .Distinct()
                 .ToList();
 
-            if (duplicateNames.Count > 0)
+            if (merchandiseIds.Count > 0)
+            {
+                var existingMerchandiseIds = await _unitOfWork.Merchandises.Entities
+                    .Where(m => merchandiseIds.Contains(m.Id))
+                    .Select(m => m.Id)
+                    .ToListAsync();
+
+                var missing = merchandiseIds.Except(existingMerchandiseIds).ToList();
+                if (missing.Count > 0)
+                {
+                    return Result.Failure(_errorManager.ThrowNotFound<Unit>(
+                        "Una o más mercaderías seleccionadas no existen en el catálogo.",
+                        "ERP:MERCHANDISE_NOT_FOUND"));
+                }
+            }
+
+            var presentationIds = incoming
+                .Where(m => m.MerchandisePresentationId.HasValue)
+                .Select(m => m.MerchandisePresentationId!.Value)
+                .Distinct()
+                .ToList();
+
+            if (presentationIds.Count > 0)
+            {
+                var existingPresentations = await _unitOfWork.MerchandisePresentations.Entities
+                    .Where(p => presentationIds.Contains(p.Id))
+                    .Select(p => new { p.Id, p.MerchandiseId })
+                    .ToListAsync();
+
+                var missing = presentationIds.Except(existingPresentations.Select(p => p.Id)).ToList();
+                if (missing.Count > 0)
+                {
+                    return Result.Failure(_errorManager.ThrowNotFound<Unit>(
+                        "Una o más presentaciones de mercadería no existen en el catálogo.",
+                        "ERP:MERCHANDISE_PRESENTATION_NOT_FOUND"));
+                }
+
+                foreach (var item in incoming.Where(i => i.MerchandisePresentationId.HasValue))
+                {
+                    var presentation = existingPresentations.First(p => p.Id == item.MerchandisePresentationId!.Value);
+                    if (item.MerchandiseId.HasValue && item.MerchandiseId.Value != presentation.MerchandiseId)
+                    {
+                        return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
+                            "La presentación de mercadería no pertenece a la mercadería indicada.",
+                            "ERP:MERCHANDISE_PRESENTATION_MISMATCH"));
+                    }
+
+                    item.MerchandiseId ??= presentation.MerchandiseId;
+                }
+            }
+
+            // --- Duplicados entre items ---
+
+            var duplicateIds = incoming
+                .Where(m => m.MerchandiseId.HasValue)
+                .GroupBy(m => new { m.MerchandiseId, m.MerchandisePresentationId, Description = m.MerchandiseDescription?.Trim().ToLower() })
+                .Where(g => g.Count() > 1)
+                .Select(g => g.Key.MerchandiseId!.Value)
+                .Distinct()
+                .ToList();
+
+            if (duplicateIds.Count > 0)
             {
                 return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
-                    "La lista contiene mercancías duplicadas: " + string.Join(", ", duplicateNames),
+                    "La lista contiene mercancías duplicadas.",
                     "ERP:DUPLICATE_MERCHANDISE"));
             }
 
@@ -324,7 +385,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                     IsActive = true,
                     OperationalOrderId = operationalOrder.Id,
                     OperationalOrderConsigneeId = consignee?.Id,
-                    Merchandise = item.Merchandise?.Trim(),
+                    MerchandiseId = item.MerchandiseId,
+                    MerchandisePresentationId = item.MerchandisePresentationId,
                     MerchandiseDescription = item.MerchandiseDescription?.Trim(),
                     HasMerchandiseDescription = !string.IsNullOrWhiteSpace(item.MerchandiseDescription),
                     MerchandiseQuantity = item.Quantity,

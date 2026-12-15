@@ -13,7 +13,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos
         public DestinationType DestinationType { get; set; }
         public AssignmentOperationalStatus Status { get; set; }
 
-        public string? Merchandise { get; set; } = null!;
+        public Guid? MerchandiseId { get; set; }
+        public string? MerchandiseName { get; set; }
+        public Guid? MerchandisePresentationId { get; set; }
         public string? MerchandiseDescription { get; set; } = null!;
 
         public decimal? MerchandiseQuantity { get; set; }

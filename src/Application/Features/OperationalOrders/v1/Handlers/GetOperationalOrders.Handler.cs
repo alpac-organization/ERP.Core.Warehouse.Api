@@ -2,6 +2,7 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using ERP.Core.Application.Commons.Interfaces;
 
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -80,8 +81,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             var totalRecords = await operationalOrdersQuery.CountAsync(cancellationToken);
 
             var operationalOrders = await operationalOrdersQuery
-                .OrderByDescending(purs => purs.Reception != null ? purs.Reception.ReceptionCode : null)
+                .OrderByDescending(purs => purs.IsAlerted)
+                    .ThenByDescending(purs => purs.Reception != null ? purs.Reception.ReceptionCode : null)
                     .ThenByDescending(purs => purs.CreatedAt)
+                    .ThenByDescending(purs => purs.Status == OperationalOrderStatus.PendingDocument)
                 .Skip((request.PageNumber - 1) * request.PageSize)
                 .Take(request.PageSize)
                 .ToListAsync(cancellationToken);

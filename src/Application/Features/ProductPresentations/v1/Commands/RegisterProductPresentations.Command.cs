@@ -6,6 +6,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ProductPresentations.v1.Co
 
 public class RegisterProductPresentationsCommand : BaseRequest, IRequest<Unit>
 {
+    public Guid MerchandiseId { get; set; }
     public List<ProductPresentationInput> Presentations { get; set; } = [];
 }
 
