@@ -22,7 +22,8 @@ public class RegisterFuelRequestsValidator : BaseRequestValidator<RegisterFuelRe
             .NotEmpty().WithMessage("Debe especificar el stock de combustible");
 
         RuleFor(x => x.RequestedQuantity)
-            .GreaterThan(0).WithMessage("La cantidad solicitada debe ser mayor que cero");
+            .GreaterThan(0).WithMessage("La cantidad solicitada debe ser mayor que cero")
+            .Must(HasAtMostThreeDecimals).WithMessage("La cantidad solicitada admite máximo 3 decimales");
 
         RuleFor(x => x.Mileage)
             .GreaterThanOrEqualTo(0)
@@ -39,4 +40,7 @@ public class RegisterFuelRequestsValidator : BaseRequestValidator<RegisterFuelRe
             .When(x => x.CustomerId.HasValue)
             .WithMessage("El cliente no es valido.");
     }
+
+    private static bool HasAtMostThreeDecimals(decimal value) =>
+        decimal.Round(value, 3) == value;
 }

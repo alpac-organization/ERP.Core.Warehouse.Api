@@ -39,8 +39,12 @@ public class RegisterSupplyRequestItemValidator : AbstractValidator<RegisterSupp
             .NotEmpty().WithMessage("El id del insumo es obligatorio.");
 
         RuleFor(x => x.Amount)
-            .GreaterThan(0).WithMessage("La cantidad debe ser mayor que cero.");
+            .GreaterThan(0).WithMessage("La cantidad debe ser mayor que cero.")
+            .Must(HasAtMostThreeDecimals).WithMessage("La cantidad admite máximo 3 decimales.");
     }
+
+    private static bool HasAtMostThreeDecimals(decimal value) =>
+        decimal.Round(value, 3) == value;
 }
 
 // ============================================================
