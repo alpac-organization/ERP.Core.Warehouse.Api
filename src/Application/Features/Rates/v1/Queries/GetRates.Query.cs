@@ -15,6 +15,6 @@ public class GetRatesQuery : BaseRequest, IRequest<List<RateDto>>
     public Guid? ServicesCategoryId { get; set; }
     public Guid? ChargeItemId { get; set; }
     public RateType? RateType { get; set; }
-    public Guid? ProductPresentationId { get; set; }
+    public Guid? MerchandisePresentationId { get; set; }
     public string? Search { get; set; }
 }

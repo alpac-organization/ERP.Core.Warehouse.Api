@@ -17,8 +17,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.ChargeItemId, opt => opt.MapFrom(src => src.ChargeItemId))
                 .ForMember(dest => dest.ChargeItemName, opt => opt.MapFrom(src => src.ChargeItem.Name))
                 .ForMember(dest => dest.ChargeItemCode, opt => opt.MapFrom(src => src.ChargeItem.Code))
-                .ForMember(dest => dest.ProductPresentationId, opt => opt.MapFrom(src => src.ProductPresentationId))
-                .ForMember(dest => dest.ProductPresentationName, opt => opt.MapFrom(src => src.ProductPresentation != null ? src.ProductPresentation.Name : null))
+                .ForMember(dest => dest.MerchandisePresentationId, opt => opt.MapFrom(src => src.MerchandisePresentationId))
+                .ForMember(dest => dest.MerchandisePresentationName, opt => opt.MapFrom(src => src.MerchandisePresentation != null ? src.MerchandisePresentation.Name : null))
                 .ForMember(dest => dest.CreatedByUserName,
                     opt => opt.MapFrom((src, _, _, ctx) =>
                         ctx.Items.TryGetValue("Creators", out var value)
@@ -52,7 +52,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 UsdAmount = usdAmount,
                 NioAmount = nioAmount,
                 PercentageValue = item.PercentageValue,
-                ProductPresentationId = item.ProductPresentationId,
+                MerchandisePresentationId = item.MerchandisePresentationId,
                 RateType = item.RateType,
                 ValorType = item.ValorType,
                 BillingPeriod = item.BillingPeriod,
@@ -62,20 +62,20 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
         }
 
         public static RateKey GetRateKey(RateRegistrationItem item, bool isCustomer) =>
-            GetRateKey(item.ChargeItemId, item.RateType, item.ValorType, item.ProductPresentationId, isCustomer);
+            GetRateKey(item.ChargeItemId, item.RateType, item.ValorType, item.MerchandisePresentationId, isCustomer);
 
         public static RateKey GetRateKey(
             Guid chargeItemId,
             RateType rateType,
             ValorRateType valorType,
-            Guid? productPresentationId,
+            Guid? merchandisePresentationId,
             bool isCustomer)
         {
             if (!isCustomer)
-                return new RateKey(chargeItemId, rateType, valorType, productPresentationId);
+                return new RateKey(chargeItemId, rateType, valorType, merchandisePresentationId);
 
-            return productPresentationId.HasValue
-                ? new RateKey(chargeItemId, null, null, productPresentationId)
+            return merchandisePresentationId.HasValue
+                ? new RateKey(chargeItemId, null, null, merchandisePresentationId)
                 : new RateKey(chargeItemId, rateType, null, null);
         }
     }

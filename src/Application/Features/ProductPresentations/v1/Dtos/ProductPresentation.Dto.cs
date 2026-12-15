@@ -2,6 +2,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ProductPresentations.v1.Dt
 
 public class ProductPresentationDto
 {
-    public Guid ProductPresentationId { get; set; }
+    public Guid MerchandisePresentationId { get; set; }
+    public Guid MerchandiseId { get; set; }
     public string Name { get; set; } = null!;
 }

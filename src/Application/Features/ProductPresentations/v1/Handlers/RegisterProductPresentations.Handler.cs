@@ -27,6 +27,12 @@ public class RegisterProductPresentationsHandler(IUnitOfWork _unitOfWork, IError
         if (request.Presentations.Count == 0)
             return _errorManager.ThrowBadRequest<Unit>("Debe indicar al menos una presentación.", "ERP:PRESENTATIONS_REQUIRED");
 
+        var merchandiseExists = await _unitOfWork.Merchandises.Entities
+            .AnyAsync(m => m.Id == request.MerchandiseId, cancellationToken);
+
+        if (!merchandiseExists)
+            return _errorManager.ThrowNotFound<Unit>("La mercadería seleccionada no existe.", "ERP:MERCHANDISE_NOT_FOUND");
+
         var names = request.Presentations
             .Select(p => p.Name.Trim())
             .ToList();
@@ -41,9 +47,9 @@ public class RegisterProductPresentationsHandler(IUnitOfWork _unitOfWork, IError
                     "ERP:PRODUCT_PRESENTATION_DUPLICATED");
         }
 
-        var existingNames = await _unitOfWork.ProductPresentations.Entities
+        var existingNames = await _unitOfWork.MerchandisePresentations.Entities
             .AsNoTracking()
-            .Where(p => p.DeletedAt == null)
+            .Where(p => p.DeletedAt == null && p.MerchandiseId == request.MerchandiseId)
             .Select(p => p.Name)
             .ToListAsync(cancellationToken);
 
@@ -55,15 +61,16 @@ public class RegisterProductPresentationsHandler(IUnitOfWork _unitOfWork, IError
                 "ERP:PRODUCT_PRESENTATION_DUPLICATED");
 
         var presentations = names
-            .Select(name => new ProductPresentation
+            .Select(name => new MerchandisePresentation
             {
                 Id = Guid.NewGuid(),
-                Name = name
+                Name = name,
+                MerchandiseId = request.MerchandiseId
             })
             .ToList();
 
         foreach (var presentation in presentations)
-            await _unitOfWork.ProductPresentations.RegisterProductPresentation(presentation);
+            await _unitOfWork.MerchandisePresentations.RegisterMerchandisePresentation(presentation);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

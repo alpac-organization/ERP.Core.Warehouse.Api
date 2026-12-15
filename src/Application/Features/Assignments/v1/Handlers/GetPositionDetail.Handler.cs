@@ -37,6 +37,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
             }
 
             var assignment = await _unitOfWork.AssignmentOperationals.Entities
+                .Include(a => a.Merchandise)
                 .Include(a => a.OperationalOrder)
                 .Include(a => a.OperationalOrder)
                     .ThenInclude(po => po.Reception)
@@ -76,7 +77,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
                 BarCode = barCode?.CodeGenerated,
                 MerchandiseInformation = new AssignmentMerchandiseInformation
                 {
-                    Merchandise = assignment.Merchandise,
+                    MerchandiseId = assignment.MerchandiseId,
+                    MerchandiseName = assignment.Merchandise?.Name,
+                    MerchandisePresentationId = assignment.MerchandisePresentationId,
                     MerchandiseDescription = assignment.MerchandiseDescription,
                     HasMerchandiseDescription = assignment.HasMerchandiseDescription,
                     Category = assignment.Category,

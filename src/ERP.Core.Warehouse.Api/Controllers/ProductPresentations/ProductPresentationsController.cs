@@ -24,6 +24,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.ProductPresentations
         public async Task<List<ProductPresentationDto>> GetProductPresentationsAsync(
             [FromRoute] Guid company_id,
             [FromRoute] string module_code,
+            [FromQuery] Guid? merchandise_id = null,
             [FromQuery] string? search = null
         )
         {
@@ -34,6 +35,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.ProductPresentations
                 CompanyId = company_id,
                 ModuleCode = module_code,
                 UserId = Guid.Parse(userIdStr ?? ""),
+                MerchandiseId = merchandise_id,
                 Search = search
             });
         }

@@ -7,7 +7,7 @@ public class RateItemInput
     public Guid? SourceRateId { get; set; }
     public Guid ServicesCategoryId { get; set; }
     public Guid ChargeItemId { get; set; }
-    public Guid? ProductPresentationId { get; set; }
+    public Guid? MerchandisePresentationId { get; set; }
     public RateType RateType { get; set; }
     public ValorRateType ValorType { get; set; }
     public BillingPeriod? BillingPeriod { get; set; }
@@ -25,8 +25,8 @@ public class RateDto
     public Guid ChargeItemId { get; set; }
     public string ChargeItemName { get; set; } = null!;
     public string? ChargeItemCode { get; set; }
-    public Guid? ProductPresentationId { get; set; }
-    public string? ProductPresentationName { get; set; }
+    public Guid? MerchandisePresentationId { get; set; }
+    public string? MerchandisePresentationName { get; set; }
     public RateType RateType { get; set; }
     public ValorRateType ValorType { get; set; }
     public BillingPeriod? BillingPeriod { get; set; }

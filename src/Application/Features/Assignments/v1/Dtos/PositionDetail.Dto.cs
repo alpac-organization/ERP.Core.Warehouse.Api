@@ -19,7 +19,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos
 
     public class AssignmentMerchandiseInformation
     {
-        public string? Merchandise { get; set; }
+        public Guid? MerchandiseId { get; set; }
+        public string? MerchandiseName { get; set; }
+        public Guid? MerchandisePresentationId { get; set; }
         public string? MerchandiseDescription { get; set; }
         public bool HasMerchandiseDescription { get; set; }
         public MerchandiseCategory? Category { get; set; }

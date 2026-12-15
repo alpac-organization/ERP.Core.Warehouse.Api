@@ -46,7 +46,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
 
             assignment.DestinationType = request?.DestinationType ?? assignment.DestinationType;
 
-            assignment.Merchandise = request?.Merchandise ?? assignment.Merchandise;
+            if (request?.MerchandiseId is not null)
+                assignment.MerchandiseId = request.MerchandiseId;
+            if (request?.MerchandisePresentationId is not null)
+                assignment.MerchandisePresentationId = request.MerchandisePresentationId;
             assignment.Observations = request?.Observations ?? assignment.Observations;
             assignment.MerchandiseDescription = request?.MerchandiseDescription ?? assignment.MerchandiseDescription;
 
@@ -63,7 +66,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
             }
 
             if (
-                string.IsNullOrEmpty(assignment.Merchandise) && 
+                assignment.MerchandiseId is null &&
                 string.IsNullOrEmpty(assignment.MerchandiseDescription)
             )
             {

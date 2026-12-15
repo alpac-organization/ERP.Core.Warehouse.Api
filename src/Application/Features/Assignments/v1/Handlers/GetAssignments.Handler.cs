@@ -30,6 +30,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
 
             var assignmentsQuery = _unitOfWork.AssignmentOperationals.Entities
                 .Where(ao => ao.IsActive)
+                .Include(ao => ao.Merchandise)
                 .Include(ao => ao.Warehouse)
                 .Include(ao => ao.OperationalOrder)
                     .ThenInclude(po => po.Reception)

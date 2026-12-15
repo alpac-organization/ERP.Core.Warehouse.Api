@@ -15,7 +15,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands
         public Guid OperationalOrderId { get; set; }
 
         public string? Observations { get; set; }
-        public string? Merchandise { get; set; }
+        public Guid? MerchandiseId { get; set; }
+        public Guid? MerchandisePresentationId { get; set; }
         public string? MerchandiseDescription { get; set; }
         public int? OutsourcedCrewCount { get; set; }
         public string? OutsourcedMachinerySupplier { get; set; }

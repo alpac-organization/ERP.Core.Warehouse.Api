@@ -7,5 +7,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.ProductPresentations.v1.Qu
 
 public class GetProductPresentationsQuery : BaseRequest, IRequest<List<ProductPresentationDto>>
 {
+    public Guid? MerchandiseId { get; set; }
     public string? Search { get; set; }
 }
