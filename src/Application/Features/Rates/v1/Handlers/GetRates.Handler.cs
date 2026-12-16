@@ -47,6 +47,8 @@ public class GetRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManage
         var rates = await ratesQuery
             .Include(r => r.ChargeItem)
                 .ThenInclude(ci => ci.ServicesCategory)
+            .Include(r => r.Warehouse)
+            .Include(r => r.Merchandise)
             .Include(r => r.MerchandisePresentation)
             .OrderBy(r => r.ChargeItem.ServicesCategory.Name)
             .ThenBy(r => r.ChargeItem.Name)

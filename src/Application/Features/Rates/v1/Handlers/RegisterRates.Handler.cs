@@ -22,6 +22,8 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
     private sealed record RateCatalogContext(
         IReadOnlyDictionary<Guid, ServicesCategory> Categories,
         IReadOnlyDictionary<Guid, ChargeItem> ChargeItems,
+        IReadOnlyDictionary<Guid, Database.Domain.Entities.Warehouse.Warehouses> Warehouses,
+        IReadOnlyDictionary<Guid, Merchandise> Merchandises,
         IReadOnlyDictionary<Guid, MerchandisePresentation> MerchandisePresentations);
 
     public override async Task<Unit> Handle(RegisterRatesCommand request, CancellationToken cancellationToken)
@@ -39,7 +41,7 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
             await ValidateCustomerAsync(request.CustomerId!.Value, cancellationToken);
 
         var now = DateTime.UtcNow;
-        var validFrom = now.Date;
+        var defaultValidFrom = now.Date;
 
         var items = await ResolveItemsAsync(request, cancellationToken);
 
@@ -50,11 +52,16 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
 
         var catalogs = await LoadCatalogsAsync(items, cancellationToken);
 
-        ValidateItems(items, catalogs, validFrom);
+        ValidateItems(items, catalogs, defaultValidFrom);
 
         ValidatePayloadDuplicates(items, isCustomer);
 
-        var existingKeys = await GetExistingKeysAsync(isCustomer, validFrom, items, cancellationToken);
+        var effectiveValidFroms = items
+            .Select(item => GetEffectiveValidFrom(item, defaultValidFrom))
+            .Distinct()
+            .ToList();
+
+        var existingKeys = await GetExistingKeysAsync(isCustomer, effectiveValidFroms, items, cancellationToken);
 
         ValidateExistingRates(items, existingKeys, isCustomer);
 
@@ -64,7 +71,7 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
             items,
             exchangeRate,
             request.CustomerId,
-            validFrom,
+            defaultValidFrom,
             request.UserId,
             now,
             cancellationToken);
@@ -116,6 +123,11 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
             .Select(r => r.MerchandisePresentationId!.Value)
             .Distinct()
             .ToList();
+        var warehouseIds = items
+            .Where(r => r.WarehouseId.HasValue)
+            .Select(r => r.WarehouseId!.Value)
+            .Distinct()
+            .ToList();
 
         var categories = await _unitOfWork.ServicesCategories.Entities
             .Where(c => categoryIds.Contains(c.Id) && c.DeletedAt == null)
@@ -134,6 +146,27 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 .AsNoTracking()
                 .ToListAsync(cancellationToken);
 
+        var merchandiseIds = items
+            .Where(r => r.MerchandiseId.HasValue)
+            .Select(r => r.MerchandiseId!.Value)
+            .Concat(merchandisePresentations.Select(pp => pp.MerchandiseId))
+            .Distinct()
+            .ToList();
+
+        var merchandises = merchandiseIds.Count == 0
+            ? []
+            : await _unitOfWork.Merchandises.Entities
+                .Where(m => merchandiseIds.Contains(m.Id) && m.DeletedAt == null)
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+
+        var warehouses = warehouseIds.Count == 0
+            ? []
+            : await _unitOfWork.Warehouses.Entities
+                .Where(w => warehouseIds.Contains(w.Id) && w.DeletedAt == null)
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+
         if (categories.Count != categoryIds.Count)
             _errorManager.ThrowNotFound<Unit>(
                 "Una o más categorías de servicio no existen.",
@@ -149,19 +182,36 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 "Una o más presentaciones de producto no existen.",
                 "ERP:PRODUCT_PRESENTATION_NOT_FOUND");
 
+        if (merchandises.Count != merchandiseIds.Count)
+            _errorManager.ThrowNotFound<Unit>(
+                "Una o más mercaderías no existen en nuestros registros.",
+                "ERP:MERCHANDISE_NOT_FOUND");
+
+        if (warehouses.Count != warehouseIds.Count)
+            _errorManager.ThrowNotFound<Unit>(
+                "Una o más bodegas no existen en nuestros registros.",
+                "ERP:WAREHOUSE_NOT_FOUND");
+
         return new RateCatalogContext(
             categories.ToDictionary(c => c.Id),
             chargeItems.ToDictionary(ci => ci.Id),
+            warehouses.ToDictionary(w => w.Id),
+            merchandises.ToDictionary(m => m.Id),
             merchandisePresentations.ToDictionary(pp => pp.Id));
     }
+
+    private static DateTime GetEffectiveValidFrom(RateRegistrationItem item, DateTime defaultValidFrom)
+        => item.ValidFrom?.Date ?? defaultValidFrom;
 
     private void ValidateItems(
         List<RateRegistrationItem> items,
         RateCatalogContext catalogs,
-        DateTime validFrom)
+        DateTime defaultValidFrom)
     {
-        foreach (var item in items)
+        for (var index = 0; index < items.Count; index++)
         {
+            var item = items[index];
+
             if (!catalogs.ChargeItems.TryGetValue(item.ChargeItemId, out var chargeItem))
                 continue;
 
@@ -170,10 +220,25 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                     $"El rubro '{item.ChargeItemId}' no pertenece a la categoría '{item.ServicesCategoryId}'.",
                     "ERP:CHARGE_ITEM_CATEGORY_MISMATCH");
 
-            if (item.ValidTo.HasValue && item.ValidTo.Value.Date < validFrom)
+            var effectiveValidFrom = GetEffectiveValidFrom(item, defaultValidFrom);
+
+            if (item.ValidTo.HasValue && item.ValidTo.Value.Date < effectiveValidFrom)
                 _errorManager.ThrowBadRequest<Unit>(
                     "La fecha fin debe ser mayor o igual a la fecha de inicio.",
                     "ERP:INVALID_VALIDITY");
+
+            if (item.MerchandisePresentationId.HasValue)
+            {
+                var presentation = catalogs.MerchandisePresentations[item.MerchandisePresentationId.Value];
+
+                if (item.MerchandiseId.HasValue && item.MerchandiseId.Value != presentation.MerchandiseId)
+                    _errorManager.ThrowBadRequest<Unit>(
+                        "La presentación de mercadería no pertenece a la mercadería indicada.",
+                        "ERP:MERCHANDISE_PRESENTATION_MISMATCH");
+
+                if (!item.MerchandiseId.HasValue)
+                    items[index] = item with { MerchandiseId = presentation.MerchandiseId };
+            }
 
             if (item.RateType == RateType.FLAT)
                 _errorManager.ThrowBadRequest<Unit>(
@@ -280,7 +345,12 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                         "La tarifa general de origen no existe o no está activa.",
                         "ERP:SOURCE_RATE_NOT_FOUND");
 
-                items.Add(ToResolvedCopy(source!, item.ValidTo));
+                items.Add(ToResolvedCopy(
+                    source!,
+                    item.ValidTo,
+                    item.WarehouseId,
+                    item.MerchandiseId,
+                    item.ValidFrom));
                 continue;
             }
 
@@ -288,10 +358,13 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 null,
                 item.ServicesCategoryId,
                 item.ChargeItemId,
+                item.WarehouseId,
+                item.MerchandiseId,
                 item.MerchandisePresentationId,
                 item.RateType,
                 item.ValorType,
                 item.BillingPeriod,
+                item.ValidFrom,
                 item.ValidTo,
                 item.UsdAmount,
                 item.NioAmount,
@@ -316,16 +389,24 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 cancellationToken);
     }
 
-    private static RateRegistrationItem ToResolvedCopy(Rate source, DateTime? validToOverride)
+    private static RateRegistrationItem ToResolvedCopy(
+        Rate source,
+        DateTime? validToOverride,
+        Guid? warehouseIdOverride,
+        Guid? merchandiseIdOverride,
+        DateTime? validFromOverride)
     {
         return new RateRegistrationItem(
             source.Id,
             source.ChargeItem.ServicesCategoryId,
             source.ChargeItemId,
+            warehouseIdOverride ?? source.WarehouseId,
+            merchandiseIdOverride ?? source.MerchandiseId,
             source.MerchandisePresentationId,
             source.RateType,
             source.ValorType,
             source.BillingPeriod,
+            validFromOverride ?? source.ValidFrom,
             validToOverride ?? source.ValidTo,
             source.UsdAmount,
             source.NioAmount,
@@ -334,11 +415,11 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
 
     private async Task<HashSet<RateKey>> GetExistingKeysAsync(
         bool isCustomer,
-        DateTime validFrom,
+        IReadOnlyCollection<DateTime> validFroms,
         List<RateRegistrationItem> items,
         CancellationToken cancellationToken)
     {
-        if (items.Count == 0)
+        if (items.Count == 0 || validFroms.Count == 0)
             return [];
 
         var chargeItemIds = items.Select(r => r.ChargeItemId).Distinct().ToList();
@@ -349,7 +430,7 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
                 (isCustomer ? r.CustomerId != null : r.CustomerId == null) &&
                 r.DeletedAt == null &&
                 chargeItemIds.Contains(r.ChargeItemId) &&
-                r.ValidFrom.Date == validFrom)
+                validFroms.Contains(r.ValidFrom.Date))
             .Select(r => new { r.ChargeItemId, r.RateType, r.ValorType, r.MerchandisePresentationId })
             .ToListAsync(cancellationToken);
 
@@ -365,13 +446,14 @@ public class RegisterRatesHandler(IUnitOfWork _unitOfWork, IErrorManager _errorM
         List<RateRegistrationItem> items,
         decimal? exchangeRate,
         Guid? customerId,
-        DateTime validFrom,
+        DateTime defaultValidFrom,
         Guid userId,
         DateTime now,
         CancellationToken cancellationToken)
     {
         foreach (var item in items)
         {
+            var validFrom = GetEffectiveValidFrom(item, defaultValidFrom);
             var (usdAmount, nioAmount) = ResolveAmounts(item, exchangeRate);
 
             var rate = item.ToRateEntity(customerId, validFrom, userId, now, usdAmount, nioAmount);
