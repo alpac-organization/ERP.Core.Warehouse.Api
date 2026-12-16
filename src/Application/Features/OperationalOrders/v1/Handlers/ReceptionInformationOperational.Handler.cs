@@ -59,6 +59,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                 .ToList();
 
             var touchesConsignees = request.Consignees is { Count: > 0 };
+            var touchesRemoveConsignees = request.RemoveConsignees is { Count: > 0 };
             var touchesBillingMode = request.BillingMode.HasValue;
             var touchesAgency = request.AgencyId.HasValue;
             var touchesMerchandises = validMerchandises.Count > 0;
@@ -132,32 +133,51 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
 
             #endregion
 
-            #region Crear asignaciones operacionales
+            #region Crear/actualizar asignaciones operacionales
+
+            var merchandiseNames = new Dictionary<Guid, string>();
+            var presentationNames = new Dictionary<Guid, string>();
 
             if (touchesMerchandises)
             {
-                var createResult = await CreateMerchandisesAsync(
+                var upsertResult = await UpsertMerchandisesAsync(
                     operationalOrder,
                     validMerchandises,
                     access.User.Id,
+                    merchandiseNames,
+                    presentationNames,
                     cancellationToken);
 
-                if (!createResult.IsSuccess)
+                if (!upsertResult.IsSuccess)
                 {
-                    return (Unit)createResult.ErrorResponse!;
+                    return (Unit)upsertResult.ErrorResponse!;
                 }
 
-                operationalOrder.HasAssignmentOperationalActive = true;
                 operationalOrder.Status = OperationalOrderStatus.Assignment;
+            }
+
+            if (touchesMerchandises || touchesRemoveConsignees)
+            {
+                operationalOrder.HasAssignmentOperationalActive =
+                    operationalOrder.AssignmentOperationals.Any(IsActiveAssignment);
             }
 
             #endregion
 
             #region Totales DUCA vs mercancías (Description)
 
-            if (touchesTotals || touchesMerchandises || request.Description is not null)
+            if (touchesTotals || touchesMerchandises || touchesRemoveConsignees || request.Description is not null)
             {
-                ApplyTotalsDifferenceToDescription(operationalOrder, validMerchandises);
+                await EnsureCatalogNamesAsync(
+                    operationalOrder,
+                    merchandiseNames,
+                    presentationNames,
+                    cancellationToken);
+
+                ApplyTotalsDifferenceToDescription(
+                    operationalOrder,
+                    merchandiseNames,
+                    presentationNames);
             }
 
             #endregion
@@ -183,11 +203,77 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             bool touchesMerchandises,
             CancellationToken cancellationToken)
         {
+            var removeCustomerIds = (request.RemoveConsignees ?? [])
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+                .ToList();
+
             var requestedCustomerIds = (request.Consignees ?? [])
                 .Where(c => c.CustomerId != Guid.Empty)
                 .Select(c => c.CustomerId)
                 .Distinct()
                 .ToList();
+
+            var activeConsignees = operationalOrder.Consignees
+                .Where(c => c.DeletedAt == null)
+                .DistinctBy(c => c.Id)
+                .ToList();
+
+            // Un cliente no puede eliminarse y agregarse/referenciarse en el mismo PATCH.
+            var referencedCustomerIds = requestedCustomerIds
+                .Concat((request.Merchandises ?? [])
+                    .Where(m => m.ConsigneeCustomerId.HasValue && m.ConsigneeCustomerId.Value != Guid.Empty)
+                    .Select(m => m.ConsigneeCustomerId!.Value))
+                .Distinct()
+                .ToList();
+
+            var conflictingCustomerIds = removeCustomerIds.Intersect(referencedCustomerIds).ToList();
+            if (conflictingCustomerIds.Count > 0)
+            {
+                return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
+                    "Un cliente indicado para eliminar también fue enviado como consignatario o dueño de mercancía.",
+                    "ERP:CONSIGNEE_REMOVED_AND_REFERENCED"));
+            }
+
+            // --- Baja lógica en cascada de consignatarios ---
+
+            if (removeCustomerIds.Count > 0)
+            {
+                var consigneeCustomerById = activeConsignees.ToDictionary(c => c.Id, c => c.CustomerId);
+                var distinctBeforeRemoval = activeConsignees
+                    .Select(c => c.CustomerId)
+                    .Distinct()
+                    .ToList();
+
+                Guid? fallbackCustomerIdBeforeRemoval = distinctBeforeRemoval.Count == 1
+                    ? distinctBeforeRemoval[0]
+                    : null;
+
+                var consigneesToRemove = activeConsignees
+                    .Where(c => removeCustomerIds.Contains(c.CustomerId))
+                    .ToList();
+
+                foreach (var consignee in consigneesToRemove)
+                {
+                    var assignmentsToRemove = operationalOrder.AssignmentOperationals
+                        .Where(IsActiveAssignment)
+                        .Where(a => GetAssignmentCustomerId(a, consigneeCustomerById, fallbackCustomerIdBeforeRemoval) == consignee.CustomerId)
+                        .ToList();
+
+                    foreach (var assignment in assignmentsToRemove)
+                    {
+                        assignment.IsActive = false;
+                        assignment.DeletedAt = DateTime.UtcNow;
+                        await _unitOfWork.AssignmentOperationals.UpdateAsync(assignment);
+                    }
+
+                    consignee.DeletedAt = DateTime.UtcNow;
+                    await _unitOfWork.OperationalOrderConsignees.UpdateAsync(consignee);
+                    activeConsignees.Remove(consignee);
+                }
+            }
+
+            // --- Altas de consignatarios ---
 
             if (touchesConsignees && requestedCustomerIds.Count > 0)
             {
@@ -206,7 +292,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
 
                 foreach (var customerId in requestedCustomerIds)
                 {
-                    if (operationalOrder.Consignees.Any(c => c.CustomerId == customerId && c.DeletedAt == null))
+                    if (activeConsignees.Any(c => c.CustomerId == customerId))
                         continue;
 
                     var consignee = new OperationalOrderConsignee
@@ -217,7 +303,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                     };
 
                     await _unitOfWork.OperationalOrderConsignees.RegisterConsignee(consignee);
-                    operationalOrder.Consignees.Add(consignee);
+                    activeConsignees.Add(consignee);
                 }
             }
 
@@ -239,8 +325,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             if (touchesBillingMode && request.BillingMode.HasValue)
                 operationalOrder.BillingMode = request.BillingMode.Value;
 
-            var activeConsignees = operationalOrder.Consignees
-                .Where(c => c.DeletedAt == null)
+            var distinctActiveCustomerIds = activeConsignees
+                .Select(c => c.CustomerId)
+                .Distinct()
                 .ToList();
 
             // En ByAgency no se fuerza AgencyId; la agencia puede ser cliente en mercancías.
@@ -250,13 +337,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                 return Result.Success();
             }
 
-            // PerClient: estado final efectivo debe quedar con exactamente 1 consignatario activo.
+            // PerClient: estado final efectivo debe quedar con exactamente 1 cliente activo.
             var shouldValidatePerClient = operationalOrder.BillingMode == DucaBillingMode.PerClient
-                && (touchesBillingMode || touchesConsignees || touchesMerchandises || touchesAgency);
+                && (touchesBillingMode || touchesConsignees || touchesMerchandises || touchesAgency || removeCustomerIds.Count > 0);
 
             if (shouldValidatePerClient)
             {
-                if (activeConsignees.Count != 1)
+                if (distinctActiveCustomerIds.Count != 1)
                 {
                     return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
                         "En modo por cliente debe existir exactamente un consignatario activo en la DUCA.",
@@ -271,35 +358,18 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
 
         #region Crear mercancías
 
-        private async Task<Result> CreateMerchandisesAsync(
+        private async Task<Result> UpsertMerchandisesAsync(
             OperationalOrder operationalOrder,
             List<MerchandiseCreate> incoming,
             Guid userId,
+            Dictionary<Guid, string> merchandiseNames,
+            Dictionary<Guid, string> presentationNames,
             CancellationToken cancellationToken)
         {
-            // --- Validaciones de catálogo ---
+            // --- Validaciones de catálogo y nombres ---
 
-            var merchandiseIds = incoming
-                .Where(m => m.MerchandiseId.HasValue)
-                .Select(m => m.MerchandiseId!.Value)
-                .Distinct()
-                .ToList();
-
-            if (merchandiseIds.Count > 0)
-            {
-                var existingMerchandiseIds = await _unitOfWork.Merchandises.Entities
-                    .Where(m => merchandiseIds.Contains(m.Id))
-                    .Select(m => m.Id)
-                    .ToListAsync(cancellationToken);
-
-                var missing = merchandiseIds.Except(existingMerchandiseIds).ToList();
-                if (missing.Count > 0)
-                {
-                    return Result.Failure(_errorManager.ThrowNotFound<Unit>(
-                        "Una o más mercaderías seleccionadas no existen en el catálogo.",
-                        "ERP:MERCHANDISE_NOT_FOUND"));
-                }
-            }
+            merchandiseNames.Clear();
+            presentationNames.Clear();
 
             var presentationIds = incoming
                 .Where(m => m.MerchandisePresentationId.HasValue)
@@ -312,7 +382,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             {
                 var existingPresentations = await _unitOfWork.MerchandisePresentations.Entities
                     .Where(p => presentationIds.Contains(p.Id))
-                    .Select(p => new { p.Id, p.MerchandiseId })
+                    .Select(p => new { p.Id, p.Name, p.MerchandiseId })
                     .ToListAsync(cancellationToken);
 
                 var missing = presentationIds.Except(existingPresentations.Select(p => p.Id)).ToList();
@@ -324,10 +394,15 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                 }
 
                 presentationToMerchandise = existingPresentations.ToDictionary(p => p.Id, p => p.MerchandiseId);
+                foreach (var presentation in existingPresentations)
+                {
+                    presentationNames[presentation.Id] = presentation.Name;
+                }
 
                 foreach (var item in incoming.Where(i => i.MerchandisePresentationId.HasValue))
                 {
-                    var merchandiseId = presentationToMerchandise[item.MerchandisePresentationId!.Value];
+                    var presentationId = item.MerchandisePresentationId!.Value;
+                    var merchandiseId = presentationToMerchandise[presentationId];
                     if (item.MerchandiseId.HasValue && item.MerchandiseId.Value != merchandiseId)
                     {
                         return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
@@ -339,27 +414,38 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                 }
             }
 
-            // --- Duplicados entre items ---
-
-            var duplicateIds = incoming
+            var merchandiseIds = incoming
                 .Where(m => m.MerchandiseId.HasValue)
-                .GroupBy(m => new { m.MerchandiseId, m.MerchandisePresentationId, Description = m.MerchandiseDescription?.Trim().ToLower() })
-                .Where(g => g.Count() > 1)
-                .Select(g => g.Key.MerchandiseId!.Value)
+                .Select(m => m.MerchandiseId!.Value)
                 .Distinct()
                 .ToList();
 
-            if (duplicateIds.Count > 0)
+            if (merchandiseIds.Count > 0)
             {
-                return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
-                    "La lista contiene mercancías duplicadas.",
-                    "ERP:DUPLICATE_MERCHANDISE"));
+                var existingMerchandises = await _unitOfWork.Merchandises.Entities
+                    .Where(m => merchandiseIds.Contains(m.Id))
+                    .Select(m => new { m.Id, m.Name })
+                    .ToListAsync(cancellationToken);
+
+                var missing = merchandiseIds.Except(existingMerchandises.Select(m => m.Id)).ToList();
+                if (missing.Count > 0)
+                {
+                    return Result.Failure(_errorManager.ThrowNotFound<Unit>(
+                        "Una o más mercaderías seleccionadas no existen en el catálogo.",
+                        "ERP:MERCHANDISE_NOT_FOUND"));
+                }
+
+                foreach (var merchandise in existingMerchandises)
+                {
+                    merchandiseNames[merchandise.Id] = merchandise.Name;
+                }
             }
 
             // --- Consignatarios (estado efectivo) ---
 
             var activeConsignees = operationalOrder.Consignees
                 .Where(c => c.DeletedAt == null)
+                .DistinctBy(c => c.Id)
                 .ToList();
 
             var requestedConsigneeIds = incoming
@@ -400,27 +486,49 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                     };
 
                     await _unitOfWork.OperationalOrderConsignees.RegisterConsignee(consignee);
-                    operationalOrder.Consignees.Add(consignee);
                     activeConsignees.Add(consignee);
                 }
             }
 
-            if (operationalOrder.BillingMode == DucaBillingMode.PerClient && activeConsignees.Count != 1)
+            var distinctActiveCustomerIds = activeConsignees
+                .Select(c => c.CustomerId)
+                .Distinct()
+                .ToList();
+
+            if (operationalOrder.BillingMode == DucaBillingMode.PerClient && distinctActiveCustomerIds.Count != 1)
             {
                 return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
                     "En modo por cliente debe existir exactamente un consignatario activo en la DUCA.",
                     "ERP:PER_CLIENT_SINGLE_CONSIGNEE_REQUIRED"));
             }
 
-            // --- Create ---
+            var consigneeCustomerById = activeConsignees.ToDictionary(c => c.Id, c => c.CustomerId);
+            Guid? fallbackCustomerId = distinctActiveCustomerIds.Count == 1
+                ? distinctActiveCustomerIds[0]
+                : null;
+
+            var existingByKey = operationalOrder.AssignmentOperationals
+                .Where(IsActiveAssignment)
+                .GroupBy(a => BuildMerchandiseKey(
+                    a.MerchandiseId,
+                    a.MerchandisePresentationId,
+                    GetAssignmentCustomerId(a, consigneeCustomerById, fallbackCustomerId),
+                    a.MerchandiseDescription))
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            // --- Resolver consignatario efectivo por línea ---
+
+            var prepared = new List<(MerchandiseCreate Item, OperationalOrderConsignee? Consignee, Guid CustomerId)>();
 
             foreach (var item in incoming)
             {
-                OperationalOrderConsignee? consignee = null;
+                OperationalOrderConsignee? consignee;
+                Guid customerId;
 
                 if (item.ConsigneeCustomerId.HasValue && item.ConsigneeCustomerId.Value != Guid.Empty)
                 {
-                    consignee = activeConsignees.FirstOrDefault(c => c.CustomerId == item.ConsigneeCustomerId.Value);
+                    customerId = item.ConsigneeCustomerId.Value;
+                    consignee = activeConsignees.FirstOrDefault(c => c.CustomerId == customerId);
                     if (consignee is null)
                     {
                         return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
@@ -434,16 +542,74 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                         "Debe indicar el cliente de cada mercancía cuando la DUCA se factura por agencia.",
                         "ERP:MERCHANDISE_CONSIGNEE_REQUIRED"));
                 }
-                else if (activeConsignees.Count == 1)
+                else if (fallbackCustomerId.HasValue)
                 {
-                    // PerClient (o único consignatario): se asocia automáticamente.
-                    consignee = activeConsignees[0];
+                    // PerClient: un solo cliente (aunque existan filas duplicadas del mismo CustomerId).
+                    customerId = fallbackCustomerId.Value;
+                    consignee = activeConsignees.First(c => c.CustomerId == customerId);
                 }
                 else
                 {
                     return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
                         "Debe indicar el consignatario (cliente) de cada mercancía.",
                         "ERP:MERCHANDISE_CONSIGNEE_REQUIRED"));
+                }
+
+                prepared.Add((item, consignee, customerId));
+            }
+
+            // --- Duplicados dentro del payload (misma clave del upsert) ---
+
+            var duplicateKeys = prepared
+                .GroupBy(p => BuildMerchandiseKey(
+                    p.Item.MerchandiseId,
+                    p.Item.MerchandisePresentationId,
+                    p.CustomerId,
+                    p.Item.MerchandiseDescription))
+                .Where(g => g.Count() > 1)
+                .Select(g => g.Key)
+                .ToList();
+
+            if (duplicateKeys.Count > 0)
+            {
+                return Result.Failure(_errorManager.ThrowBadRequest<Unit>(
+                    "La lista contiene mercancías duplicadas.",
+                    "ERP:DUPLICATE_MERCHANDISE"));
+            }
+
+            // --- Upsert ---
+
+            foreach (var (item, consignee, customerId) in prepared)
+            {
+                var key = BuildMerchandiseKey(
+                    item.MerchandiseId,
+                    item.MerchandisePresentationId,
+                    customerId,
+                    item.MerchandiseDescription);
+
+                if (existingByKey.TryGetValue(key, out var matches) && matches.Count > 0)
+                {
+                    var assignment = matches[0];
+
+                    if (item.MerchandiseDescription is not null)
+                    {
+                        var description = item.MerchandiseDescription.Trim();
+                        assignment.MerchandiseDescription = description;
+                        assignment.HasMerchandiseDescription = !string.IsNullOrWhiteSpace(description);
+                    }
+
+                    if (item.Quantity.HasValue)
+                        assignment.MerchandiseQuantity = item.Quantity;
+                    if (item.Weight.HasValue)
+                        assignment.MerchandiseWeight = item.Weight;
+                    if (item.PackageCount.HasValue)
+                        assignment.MerchandisePackageCount = item.PackageCount;
+
+                    if (consignee is not null)
+                        assignment.OperationalOrderConsigneeId = consignee.Id;
+
+                    await _unitOfWork.AssignmentOperationals.UpdateAsync(assignment);
+                    continue;
                 }
 
                 var newAssignment = new AssignmentOperational
@@ -466,6 +632,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                 };
 
                 await _unitOfWork.AssignmentOperationals.RegisterAssignmentOperational(newAssignment);
+                existingByKey[key] = [newAssignment];
             }
 
             return Result.Success();
@@ -473,30 +640,118 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
 
         #endregion
 
+        private static bool IsActiveAssignment(AssignmentOperational assignment)
+            => assignment.IsActive && assignment.DeletedAt == null;
+
+        private static string BuildMerchandiseKey(
+            Guid? merchandiseId,
+            Guid? presentationId,
+            Guid customerId,
+            string? description)
+        {
+            // Cuando hay UUID de catálogo, la descripción es un atributo a actualizar,
+            // no parte de la identidad de la línea. Para registros legacy sin UUID
+            // se usa la descripción para no mezclar líneas distintas.
+            var hasCatalogId = merchandiseId.HasValue || presentationId.HasValue;
+            var descriptionKey = hasCatalogId
+                ? string.Empty
+                : (description?.Trim().ToLowerInvariant() ?? string.Empty);
+
+            return $"{merchandiseId?.ToString() ?? "-"}|{presentationId?.ToString() ?? "-"}|{customerId}|{descriptionKey}";
+        }
+
+        private static Guid GetAssignmentCustomerId(
+            AssignmentOperational assignment,
+            IReadOnlyDictionary<Guid, Guid> consigneeCustomerById,
+            Guid? fallbackCustomerId)
+        {
+            if (assignment.OperationalOrderConsigneeId.HasValue
+                && consigneeCustomerById.TryGetValue(assignment.OperationalOrderConsigneeId.Value, out var customerId))
+            {
+                return customerId;
+            }
+
+            // Asignaciones legacy sin consignatario se emparejan solo cuando la DUCA
+            // tiene un único cliente efectivo.
+            return fallbackCustomerId ?? Guid.Empty;
+        }
+
+        private async Task EnsureCatalogNamesAsync(
+            OperationalOrder operationalOrder,
+            Dictionary<Guid, string> merchandiseNames,
+            Dictionary<Guid, string> presentationNames,
+            CancellationToken cancellationToken)
+        {
+            var activeAssignments = operationalOrder.AssignmentOperationals
+                .Where(IsActiveAssignment)
+                .ToList();
+
+            var missingMerchandiseIds = activeAssignments
+                .Where(a => a.MerchandiseId.HasValue && !merchandiseNames.ContainsKey(a.MerchandiseId.Value))
+                .Select(a => a.MerchandiseId!.Value)
+                .Distinct()
+                .ToList();
+
+            if (missingMerchandiseIds.Count > 0)
+            {
+                var found = await _unitOfWork.Merchandises.Entities
+                    .Where(m => missingMerchandiseIds.Contains(m.Id))
+                    .Select(m => new { m.Id, m.Name })
+                    .ToListAsync(cancellationToken);
+
+                foreach (var merchandise in found)
+                {
+                    merchandiseNames[merchandise.Id] = merchandise.Name;
+                }
+            }
+
+            var missingPresentationIds = activeAssignments
+                .Where(a => a.MerchandisePresentationId.HasValue && !presentationNames.ContainsKey(a.MerchandisePresentationId.Value))
+                .Select(a => a.MerchandisePresentationId!.Value)
+                .Distinct()
+                .ToList();
+
+            if (missingPresentationIds.Count > 0)
+            {
+                var found = await _unitOfWork.MerchandisePresentations.Entities
+                    .Where(p => missingPresentationIds.Contains(p.Id))
+                    .Select(p => new { p.Id, p.Name })
+                    .ToListAsync(cancellationToken);
+
+                foreach (var presentation in found)
+                {
+                    presentationNames[presentation.Id] = presentation.Name;
+                }
+            }
+        }
+
         #region Totales / Description
 
-        private void ApplyTotalsDifferenceToDescription(OperationalOrder operationalOrder, List<MerchandiseCreate> incomingMerchandises)
+        private void ApplyTotalsDifferenceToDescription(
+            OperationalOrder operationalOrder,
+            IReadOnlyDictionary<Guid, string> merchandiseNames,
+            IReadOnlyDictionary<Guid, string> presentationNames)
         {
             var manualDescription = StripAutoTotalsBlock(operationalOrder.Description);
 
             var declaredWeight = operationalOrder.TotalWeight;
             var declaredPackages = operationalOrder.TotalPackagesCount;
 
-            var existingActive = operationalOrder.AssignmentOperationals
-                .Where(a => a.IsActive)
+            // Estado final tras el upsert: cada línea activa se cuenta una sola vez.
+            var activeAssignments = operationalOrder.AssignmentOperationals
+                .Where(IsActiveAssignment)
                 .ToList();
 
-            var existingWeight = existingActive.Where(a => a.MerchandiseWeight.HasValue).Sum(a => a.MerchandiseWeight!.Value);
-            var existingPackages = existingActive.Where(a => a.MerchandisePackageCount.HasValue).Sum(a => a.MerchandisePackageCount!.Value);
+            var calculatedWeight = activeAssignments
+                .Where(a => a.MerchandiseWeight.HasValue)
+                .Sum(a => a.MerchandiseWeight!.Value);
 
-            var incomingWeight = incomingMerchandises.Where(m => m.Weight.HasValue).Sum(m => m.Weight!.Value);
-            var incomingPackages = incomingMerchandises.Where(m => m.PackageCount.HasValue).Sum(m => m.PackageCount!.Value);
+            var calculatedPackages = activeAssignments
+                .Where(a => a.MerchandisePackageCount.HasValue)
+                .Sum(a => a.MerchandisePackageCount!.Value);
 
-            var hasWeightValues = existingActive.Any(a => a.MerchandiseWeight.HasValue) || incomingMerchandises.Any(m => m.Weight.HasValue);
-            var hasPackageValues = existingActive.Any(a => a.MerchandisePackageCount.HasValue) || incomingMerchandises.Any(m => m.PackageCount.HasValue);
-
-            var calculatedWeight = existingWeight + incomingWeight;
-            var calculatedPackages = existingPackages + incomingPackages;
+            var hasWeightValues = activeAssignments.Any(a => a.MerchandiseWeight.HasValue);
+            var hasPackageValues = activeAssignments.Any(a => a.MerchandisePackageCount.HasValue);
 
             var lines = new List<string>();
             var hasDifference = false;
@@ -528,13 +783,19 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             }
 
             var detailLines = new List<string>();
-            foreach (var a in existingActive)
+            foreach (var a in activeAssignments)
             {
-                detailLines.Add($"- Mercadería: {a.MerchandiseId?.ToString() ?? "N/A"} / Presentación: {a.MerchandisePresentationId?.ToString() ?? "N/A"} | desc: {a.MerchandiseDescription ?? "N/A"} | peso: {(a.MerchandiseWeight.HasValue ? a.MerchandiseWeight.Value.ToString("0.##") : "N/A")} | bultos: {(a.MerchandisePackageCount.HasValue ? a.MerchandisePackageCount.Value.ToString("0.##") : "N/A")}");
-            }
-            foreach (var m in incomingMerchandises)
-            {
-                detailLines.Add($"- Mercadería: {m.MerchandiseId?.ToString() ?? "N/A"} / Presentación: {m.MerchandisePresentationId?.ToString() ?? "N/A"} | desc: {m.MerchandiseDescription ?? "N/A"} | peso: {(m.Weight.HasValue ? m.Weight.Value.ToString("0.##") : "N/A")} | bultos: {(m.PackageCount.HasValue ? m.PackageCount.Value.ToString("0.##") : "N/A")}");
+                var merchandiseLabel = ResolveName(
+                    a.MerchandiseId,
+                    merchandiseNames,
+                    a.MerchandiseDescription);
+
+                var presentationLabel = ResolveName(
+                    a.MerchandisePresentationId,
+                    presentationNames,
+                    a.MerchandisePresentationId?.ToString());
+
+                detailLines.Add($"- Mercadería: {merchandiseLabel} / Presentación: {presentationLabel} | desc: {a.MerchandiseDescription ?? "N/A"} | peso: {(a.MerchandiseWeight.HasValue ? a.MerchandiseWeight.Value.ToString("0.##") : "N/A")} | bultos: {(a.MerchandisePackageCount.HasValue ? a.MerchandisePackageCount.Value.ToString("0.##") : "N/A")}");
             }
 
             var sb = new StringBuilder();
@@ -554,6 +815,23 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             }
 
             operationalOrder.Description = sb.ToString().TrimEnd();
+        }
+
+        private static string ResolveName(
+            Guid? id,
+            IReadOnlyDictionary<Guid, string> names,
+            string? fallback)
+        {
+            if (id.HasValue
+                && names.TryGetValue(id.Value, out var name)
+                && !string.IsNullOrWhiteSpace(name))
+            {
+                return name;
+            }
+
+            return string.IsNullOrWhiteSpace(fallback)
+                ? "N/A"
+                : fallback!;
         }
 
         private static string? StripAutoTotalsBlock(string? description)
