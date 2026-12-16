@@ -179,7 +179,7 @@ public static class KardexPdfComposer
                 table.Cell().Element(DataCellStyle)
                     .Text(FormatNumber(product.InitialKardexBalance)).AlignRight();
                 table.Cell().Element(DataCellStyle)
-                    .Text(FormatNumber(product.InitialInventory)).AlignRight();
+                    .Text(FormatUnits(product.InitialInventory)).AlignRight();
                 table.Cell().Element(DataCellStyle)
                     .Text(FormatNumber(product.InitialAverageCost)).AlignRight();
             });
@@ -217,9 +217,9 @@ public static class KardexPdfComposer
                     table.Cell().Element(DataCellStyle).Text(FormatText(row.RecordNumber));
                     table.Cell().Element(DataCellStyle).AlignCenter().Text(FormatDocumentTag(row.Document, row.DocumentCode));
                     table.Cell().Element(DataCellStyle)
-                        .Text(FormatNumber(row.EntryUnits)).AlignRight();
+                        .Text(FormatUnits(row.EntryUnits)).AlignRight();
                     table.Cell().Element(DataCellStyle)
-                        .Text(FormatNumber(row.ExitUnits)).AlignRight();
+                        .Text(FormatUnits(row.ExitUnits)).AlignRight();
                     table.Cell().Element(DataCellStyle)
                         .Text(FormatNumber(row.UnitCost)).AlignRight();
                     table.Cell().Element(DataCellStyle)
@@ -227,7 +227,7 @@ public static class KardexPdfComposer
                     table.Cell().Element(DataCellStyle)
                         .Text(FormatNumber(row.TotalExitCost)).AlignRight();
                     table.Cell().Element(DataCellStyle)
-                        .Text(FormatNumber(row.BalanceUnits)).AlignRight();
+                        .Text(FormatUnits(row.BalanceUnits)).AlignRight();
                     table.Cell().Element(DataCellStyle)
                         .Text(FormatNumber(row.AverageCost)).AlignRight();
                     table.Cell().Element(DataCellStyle)
@@ -241,12 +241,12 @@ public static class KardexPdfComposer
                     .Element(SummaryCellStyle)
                     .AlignRight()
                     .Text($"Cantidad de filas: {summary.RowCount}");
-                table.Cell().Element(SummaryCellStyle).Text(FormatNumber(summary.TotalEntries)).AlignRight();
-                table.Cell().Element(SummaryCellStyle).Text(FormatNumber(summary.TotalExits)).AlignRight();
+                table.Cell().Element(SummaryCellStyle).Text(FormatUnits(summary.TotalEntries)).AlignRight();
+                table.Cell().Element(SummaryCellStyle).Text(FormatUnits(summary.TotalExits)).AlignRight();
                 table.Cell().Element(SummaryCellStyle).Text(string.Empty);
                 table.Cell().Element(SummaryCellStyle).Text(FormatNumber(summary.TotalEntryCost)).AlignRight();
                 table.Cell().Element(SummaryCellStyle).Text(FormatNumber(summary.TotalExitCost)).AlignRight();
-                table.Cell().Element(SummaryCellStyle).Text(FormatNumber(summary.FinalUnits)).AlignRight();
+                table.Cell().Element(SummaryCellStyle).Text(FormatUnits(summary.FinalUnits)).AlignRight();
                 table.Cell().Element(SummaryCellStyle).Text(FormatNumber(summary.FinalAverageCost)).AlignRight();
                 table.Cell().Element(SummaryCellStyle).Text(FormatNumber(summary.FinalKardexBalance)).AlignRight();
             });
@@ -283,6 +283,8 @@ public static class KardexPdfComposer
     }
 
     private static string FormatNumber(decimal value) => value.ToString("N", NumberFormat);
+
+    private static string FormatUnits(decimal value) => value.ToString("#,##0.###", NumberFormat);
 
     private static string FormatText(string? value) =>
         string.IsNullOrWhiteSpace(value) ? "—" : value.Trim();

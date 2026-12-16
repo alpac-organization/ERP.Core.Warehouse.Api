@@ -33,31 +33,18 @@ RUN dotnet publish "ERP.Core.Warehouse.Api.csproj" \
     --no-restore \
     /p:UseAppHost=false
 
-ENV XDG_DATA_HOME=/app/data
-RUN mkdir -p /app/data/Puppeteer /tmp/warmup \
-    && (cd /tmp/warmup \
-        && dotnet new console --force \
-        && dotnet add package PuppeteerSharp --version 25.8.0 \
-        && printf 'using PuppeteerSharp;\nvar fetcher = new BrowserFetcher();\nawait fetcher.DownloadAsync();\n' > Program.cs \
-        && dotnet run --configuration Release) \
-        || echo "[warmup] No se pudo pre-descargar Chromium; se descargará en runtime."
-
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends wget ca-certificates fonts-liberation \
-    && wget -q "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb" -O /tmp/chrome.deb \
-    && apt-get install -y /tmp/chrome.deb \
-    && rm -f /tmp/chrome.deb \
+RUN DEBIAN_FRONTEND=noninteractive apt-get update -o Acquire::Retries=5 \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=5 \
+        ca-certificates \
+        fontconfig \
+        fonts-liberation \
+    && fc-cache -f \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
-
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome
-ENV XDG_DATA_HOME=/app/data
-
-COPY --from=build /app/data/Puppeteer /app/data/Puppeteer
 
 COPY --from=build /app/publish .
 

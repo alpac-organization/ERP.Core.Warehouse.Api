@@ -24,7 +24,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Validat
                     .GreaterThanOrEqualTo(0)
                     .WithMessage("El stock mínimo no puede ser menor a 0.")
                     .LessThanOrEqualTo(MaxAllowedStockValue)
-                    .WithMessage($"El stock mínimo no puede exceder {MaxAllowedStockValue:N2}.");
+                    .WithMessage($"El stock mínimo no puede exceder {MaxAllowedStockValue:N2}.")
+                    .Must(HasAtMostThreeDecimals)
+                    .WithMessage("El stock mínimo admite máximo 3 decimales.");
             });
 
             When(x => x.MaximumStock.HasValue, () =>
@@ -33,7 +35,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Validat
                     .GreaterThan(0)
                     .WithMessage("El stock máximo debe ser mayor a 0.")
                     .LessThanOrEqualTo(MaxAllowedStockValue)
-                    .WithMessage($"El stock máximo no puede exceder {MaxAllowedStockValue:N2}.");
+                    .WithMessage($"El stock máximo no puede exceder {MaxAllowedStockValue:N2}.")
+                    .Must(HasAtMostThreeDecimals)
+                    .WithMessage("El stock máximo admite máximo 3 decimales.");
             });
 
             When(x => x.MinimumStock.HasValue && x.MaximumStock.HasValue, () =>
@@ -43,5 +47,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Validat
                     .WithMessage("El stock máximo debe ser mayor al stock mínimo.");
             });
         }
+
+        private static bool HasAtMostThreeDecimals(decimal value) =>
+            decimal.Round(value, 3) == value;
     }
 }

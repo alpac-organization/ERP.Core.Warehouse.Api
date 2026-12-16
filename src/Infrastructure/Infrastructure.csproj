@@ -17,12 +17,6 @@
     <PackageReference Include="Quartz.Extensions.Hosting" Version="4.4.0" />
   </ItemGroup>
 
-  <ItemGroup>
-    <None Update="Templates\*.html">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
-
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
