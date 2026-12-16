@@ -12,8 +12,7 @@ using ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Queries;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Handlers
 {
-    public class GetKardexMovementHandler(IUnitOfWork unitOfWork, IErrorManager errorManager, IMapper _mapper)
-        : BaseValidatorHandler<GetKardexMovementQuery, PagedResponse<KardexDto>>(unitOfWork, errorManager)
+    public class GetKardexMovementHandler(IUnitOfWork unitOfWork, IErrorManager errorManager, IMapper _mapper) : BaseValidatorHandler<GetKardexMovementQuery, PagedResponse<KardexDto>>(unitOfWork, errorManager)
     {
         public override async Task<PagedResponse<KardexDto>> Handle(GetKardexMovementQuery request, CancellationToken cancellationToken)
         {
