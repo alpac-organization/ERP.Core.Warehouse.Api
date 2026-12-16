@@ -39,10 +39,11 @@ public class ReviewInventoryReturnHandler(
             .Include(r => r.Items)
                 .ThenInclude(i => i.ProductStock)
                     .ThenInclude(ps => ps.Product)
-            .FirstOrDefaultAsync(r =>
+            .Where(r =>
                 r.Id == request.InventoryReturnId &&
                 r.DeletedAt == null &&
-                r.Branch.CompanyId == request.CompanyId, ct);
+                r.Branch.CompanyId == request.CompanyId)
+            .FirstOrDefaultAsync(ct);
 
         if (entity is null)
             return _errorManager.ThrowNotFound<Unit>(
