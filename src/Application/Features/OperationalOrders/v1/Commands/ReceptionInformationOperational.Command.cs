@@ -18,6 +18,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Comma
         /// En modo ByAgency, uno de ellos debe ser un cliente con IsAgency = true (facturable).
         public List<ConsigneeCreate>? Consignees { get; set; }
 
+        /// CustomerId de consignatarios a eliminar de esta DUCA.
+        /// La baja es lógica y en cascada: también se dan de baja sus asignaciones activas.
+        public List<Guid>? RemoveConsignees { get; set; }
+
         public string? Description { get; set; }
         public string? DocumentNumber { get; set; }
         public decimal? PackageAmount { get; set; }
