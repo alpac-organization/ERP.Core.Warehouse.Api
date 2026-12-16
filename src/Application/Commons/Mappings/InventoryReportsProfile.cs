@@ -109,6 +109,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(d => d.ProductName, o => o.MapFrom(s => s.ProductStock.Product.ProductName))
                 .ForMember(d => d.UnitMeasure, o => o.MapFrom(s =>
                     s.ProductStock.UnitMeasure != null ? (s.ProductStock.UnitMeasure.Name ?? s.ProductStock.UnitMeasure.Symbol) : null))
+                .ForMember(d => d.UnitMeasureType, o => o.MapFrom(s =>
+                    s.ProductStock.UnitMeasure != null ? s.ProductStock.UnitMeasure.Type : (UnitMeasureType?)null))
                 .ForMember(d => d.CountedByName, o => o.Ignore());
 
             // Inventario por Periodo

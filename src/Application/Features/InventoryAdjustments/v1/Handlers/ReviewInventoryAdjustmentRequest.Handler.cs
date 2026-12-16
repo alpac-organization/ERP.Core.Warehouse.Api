@@ -8,13 +8,18 @@ using ERP.Core.Database.Domain.Entities.Inventory;
 using ERP.Core.Database.Domain.Entities.Payrolls;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
+using ERP.Core.Database.Application.Commons.Interfaces.Services;
 
 using ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Commands;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Dtos;
+using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Handlers
 {
-    public class ReviewInventoryAdjustmentRequestHandler(IUnitOfWork unitOfWork,IErrorManager errorManager) : BaseValidatorHandler<ReviewInventoryAdjustmentRequestCommand, ReviewInventoryAdjustmentRequestResponse>(unitOfWork, errorManager)
+    public class ReviewInventoryAdjustmentRequestHandler(
+        IUnitOfWork unitOfWork,
+        IErrorManager errorManager,
+        ICodeGenerator codeGenerator) : BaseValidatorHandler<ReviewInventoryAdjustmentRequestCommand, ReviewInventoryAdjustmentRequestResponse>(unitOfWork, errorManager)
     {
         public override async Task<ReviewInventoryAdjustmentRequestResponse> Handle(
             ReviewInventoryAdjustmentRequestCommand request,
@@ -33,8 +38,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
 
             var adjustment = await _unitOfWork.InventoryAdjustmentRequests.Entities
                 .Include(adj => adj.Branch)
+                .Include(adj => adj.CostCenter)
                 .Include(adj => adj.ProductStock)
                     .ThenInclude(ps => ps.Product)
+                .Include(adj => adj.ProductStock)
+                    .ThenInclude(ps => ps.UnitMeasure)
                 .Include(adj => adj.Collaborator)
                     .ThenInclude(c => c!.WorkingInformation)
                 .Where(adj =>
@@ -74,10 +82,32 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 };
             }
 
-            // Aprobación: generar Entrada (sobrante) o Salida (faltante) + Kardex + actualización de stock
+            // Aprobación:
+            // - Sobrante: genera una Entrada de Inventario en estado PendingReview (pasa a Entradas pendientes;
+            //   el Kardex Ajuste Entrada y actualización de stock al último costo promedio ponderado se aplican al registrar la entrada).
+            // - Faltante: genera Salida de Inventario + Kardex Ajuste Salida + actualización de stock + deducción opcional.
             var stock = adjustment.ProductStock;
             var currentQty = Math.Round(stock.AvailableQuantity, 3, MidpointRounding.AwayFromZero);
-            var unitCost = Math.Round(stock.WeightedAverageCost > 0m ? stock.WeightedAverageCost : adjustment.UnitCost, 2, MidpointRounding.AwayFromZero);
+
+            var latestKardex = await _unitOfWork.Kardex.Entities
+                .AsNoTracking()
+                .Where(k =>
+                    k.DeletedAt == null &&
+                    k.ProductId == adjustment.ProductId &&
+                    k.CostCenterId == adjustment.CostCenterId)
+                .OrderByDescending(k => k.CreatedAt)
+                .ThenByDescending(k => k.TransactionDate)
+                .ThenByDescending(k => k.TransactionTime)
+                .Select(k => new { k.AverageCost, k.UnitCost })
+                .FirstOrDefaultAsync(ct);
+
+            var resolvedCost = latestKardex is { AverageCost: > 0m }
+                ? latestKardex.AverageCost
+                : latestKardex is { UnitCost: > 0m }
+                    ? latestKardex.UnitCost
+                    : (stock.WeightedAverageCost > 0m ? stock.WeightedAverageCost : adjustment.UnitCost);
+
+            var unitCost = Math.Round(resolvedCost, 2, MidpointRounding.AwayFromZero);
             var qty = Math.Round(adjustment.AdjustmentQuantity, 3, MidpointRounding.AwayFromZero);
             var movementValue = Math.Round(qty * unitCost, 2, MidpointRounding.AwayFromZero);
 
@@ -88,80 +118,118 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
 
             Guid? createdEntryId = null;
             Guid? createdOutputId = null;
-            decimal newQty;
 
             if (adjustment.IsSurplus)
             {
-                newQty = Math.Round(currentQty + qty, 3, MidpointRounding.AwayFromZero);
+                var (isCodeGenerated, generatedEntryCode) =
+                    await codeGenerator.GenerateCodeToInventoryPendingInputs(branchCode, ct);
 
-                var entryCount = await _unitOfWork.InventoryEntries.Entities
-                    .AsNoTracking()
-                    .Where(e => e.BranchId == adjustment.BranchId)
-                    .CountAsync(ct);
+                if (!isCodeGenerated || string.IsNullOrWhiteSpace(generatedEntryCode))
+                {
+                    return _errorManager.ThrowBadRequest<ReviewInventoryAdjustmentRequestResponse>(
+                        "Ocurrió un error al generar el código para la entrada de inventario.",
+                        "ERP:01");
+                }
+
+                var additionalData = new PurchaseOrderEntryAdditionalData
+                {
+                    ProcessedByUserId = adjustment.RequestedByUserId,
+                    Items =
+                    [
+                        new PurchaseOrderEntryAdditionalItem
+                        {
+                            ProductId = adjustment.ProductId,
+                            ProductName = stock.Product?.ProductName,
+                            ProductCode = stock.Product?.Code,
+                            Quantity = qty,
+                            UnitPrice = unitCost,
+                            OriginalCurrency = Currency.NIO,
+                            OriginalUnitPrice = unitCost,
+                            UnitMeasureId = stock.UnitMeasureId,
+                            UnitMeasureName = stock.UnitMeasure?.Name,
+                            UnitMeasureSymbol = stock.UnitMeasure?.Symbol,
+                            CostCenterId = adjustment.CostCenterId,
+                            CostCenterName = adjustment.CostCenter?.CostCenterName,
+                            CostCenterCode = adjustment.CostCenter?.CostCenterCode,
+                            CostCenterDescription = adjustment.CostCenter?.Description,
+                            CostCenterCoilCode = adjustment.CostCenter?.CoilCode
+                        }
+                    ]
+                };
 
                 var entry = new InventoryEntry
                 {
                     Id = Guid.NewGuid(),
-                    Code = $"ENT-AJ-{branchCode}-{(entryCount + 1):D4}",
+                    Code = generatedEntryCode.ToUpperInvariant(),
                     EntryType = EntryType.InventoryAdjustment,
-                    EntryStatus = EntryStatus.ApprovedEntry,
+                    EntryStatus = EntryStatus.PendingReview,
                     Observations = $"Ajuste de inventario ({adjustment.Code}): {adjustment.Justification}",
                     WorkAreaId = adjustment.WorkAreaId,
                     BranchId = adjustment.BranchId,
-                    AdditionalData = "{}"
+                    AdditionalData = JsonSerializer.Serialize(additionalData, JsonManager.SnakeCaseOptions)
                 };
 
                 await _unitOfWork.InventoryEntries.RegisterInventoryEntry(entry);
                 createdEntryId = entry.Id;
-            }
-            else
-            {
-                if (currentQty < qty)
+
+                adjustment.Status = InventoryAdjustmentStatus.Approved;
+                adjustment.InventoryEntryId = createdEntryId;
+
+                await _unitOfWork.SaveChangesAsync(ct);
+
+                return new ReviewInventoryAdjustmentRequestResponse
                 {
-                    return _errorManager.ThrowBadRequest<ReviewInventoryAdjustmentRequestResponse>(
-                        $"Stock insuficiente para aplicar la salida por ajuste. Disponible actual: {currentQty}, ajuste requerido: {qty}.",
-                        "ERP:INSUFFICIENT_STOCK");
-                }
-
-                newQty = Math.Round(currentQty - qty, 3, MidpointRounding.AwayFromZero);
-
-                var removalReasonId = await _unitOfWork.ReasonsInventoryRemoval.Entities
-                    .AsNoTracking()
-                    .Where(r => r.DeletedAt == null && r.IsActive)
-                    .OrderBy(r => r.CreatedAt)
-                    .Select(r => (Guid?)r.Id)
-                    .FirstOrDefaultAsync(ct);
-
-                if (!removalReasonId.HasValue)
-                {
-                    return _errorManager.ThrowBadRequest<ReviewInventoryAdjustmentRequestResponse>(
-                        "No existe un motivo de salida de inventario activo configurado para generar la salida por ajuste.",
-                        "ERP:MISSING_REMOVAL_REASON");
-                }
-
-                var outputCount = await _unitOfWork.InventoryOutputs.Entities
-                    .AsNoTracking()
-                    .Where(o => o.BranchId == adjustment.BranchId)
-                    .CountAsync(ct);
-
-                var output = new Database.Domain.Entities.Inventory.InventoryOutputs
-                {
-                    Id = Guid.NewGuid(),
-                    Code = $"SAL-AJ-{branchCode}-{(outputCount + 1):D4}",
-                    Status = InventoryOutputsStatus.Dispatched,
-                    Observations = $"Ajuste de inventario ({adjustment.Code}): {adjustment.Justification}",
-                    BranchId = adjustment.BranchId,
-                    WorkAreaId = adjustment.WorkAreaId,
-                    CostCenterId = adjustment.CostCenterId,
-                    ReasonsInventoryRemovalId = removalReasonId.Value,
-                    DispatchedByUserId = request.UserId,
-                    DispatchedAt = now,
-                    DispatchedJustification = adjustment.Justification
+                    InventoryAdjustmentRequestId = adjustment.Id,
+                    Status = adjustment.Status,
+                    InventoryEntryId = createdEntryId
                 };
-
-                await _unitOfWork.InventoryOutputs.RegisterInventoryOutput(output);
-                createdOutputId = output.Id;
             }
+
+            if (currentQty < qty)
+            {
+                return _errorManager.ThrowBadRequest<ReviewInventoryAdjustmentRequestResponse>(
+                    $"Stock insuficiente para aplicar la salida por ajuste. Disponible actual: {currentQty}, ajuste requerido: {qty}.",
+                    "ERP:INSUFFICIENT_STOCK");
+            }
+
+            var newQty = Math.Round(currentQty - qty, 3, MidpointRounding.AwayFromZero);
+
+            var removalReasonId = await _unitOfWork.ReasonsInventoryRemoval.Entities
+                .AsNoTracking()
+                .Where(r => r.DeletedAt == null && r.IsActive)
+                .OrderBy(r => r.CreatedAt)
+                .Select(r => (Guid?)r.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (!removalReasonId.HasValue)
+            {
+                return _errorManager.ThrowBadRequest<ReviewInventoryAdjustmentRequestResponse>(
+                    "No existe un motivo de salida de inventario activo configurado para generar la salida por ajuste.",
+                    "ERP:MISSING_REMOVAL_REASON");
+            }
+
+            var outputCount = await _unitOfWork.InventoryOutputs.Entities
+                .AsNoTracking()
+                .Where(o => o.BranchId == adjustment.BranchId)
+                .CountAsync(ct);
+
+            var output = new Database.Domain.Entities.Inventory.InventoryOutputs
+            {
+                Id = Guid.NewGuid(),
+                Code = $"SAL-AJ-{branchCode}-{(outputCount + 1):D4}",
+                Status = InventoryOutputsStatus.Dispatched,
+                Observations = $"Ajuste de inventario ({adjustment.Code}): {adjustment.Justification}",
+                BranchId = adjustment.BranchId,
+                WorkAreaId = adjustment.WorkAreaId,
+                CostCenterId = adjustment.CostCenterId,
+                ReasonsInventoryRemovalId = removalReasonId.Value,
+                DispatchedByUserId = request.UserId,
+                DispatchedAt = now,
+                DispatchedJustification = adjustment.Justification
+            };
+
+            await _unitOfWork.InventoryOutputs.RegisterInventoryOutput(output);
+            createdOutputId = output.Id;
 
             stock.AvailableQuantity = newQty;
             stock.Status = newQty <= 0m
@@ -177,13 +245,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 Id = Guid.NewGuid(),
                 KardexType = kardexType,
                 ReferenceType = ReferenceType.None,
-                MovementType = adjustment.IsSurplus
-                    ? KardexMovementType.AdjustmentEntry
-                    : KardexMovementType.AdjustmentExit,
+                MovementType = KardexMovementType.AdjustmentExit,
                 Units = qty,
                 UnitCost = unitCost,
-                TotalInput = adjustment.IsSurplus ? movementValue : 0m,
-                TotalOutput = adjustment.IsSurplus ? 0m : movementValue,
+                TotalInput = 0m,
+                TotalOutput = movementValue,
                 TotalUnits = newQty,
                 AverageCost = unitCost,
                 TotalKardex = newTotalKardex,
