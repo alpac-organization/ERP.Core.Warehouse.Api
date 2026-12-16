@@ -41,6 +41,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(d => d.CompanyId, o => o.MapFrom(s => s.CompanyId))
                 .ForMember(d => d.BranchId, o => o.MapFrom(s => s.BranchId))
                 .ForMember(d => d.Status, o => o.MapFrom(s => PhysicalCountStatus.Draft))
+                .ForMember(d => d.CountType, o => o.MapFrom(s => s.CountType))
                 .ForMember(d => d.Notes, o => o.MapFrom(s => s.Notes))
                 .ForMember(d => d.CreatedBy, o => o.MapFrom(s => s.UserId))
                 .ForMember(d => d.CreatedAt, o => o.Ignore())

@@ -31,6 +31,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
             if (!access.IsSuccess)
                 return access.ErrorResponse!;
 
+            if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager))
+            {
+                return _errorManager.ThrowForbidden<PhysicalCountPdfResult>(
+                    "Solo administradores y managers pueden generar el reporte de levantamiento físico.",
+                    "ERP:FORBIDDEN");
+            }
+
             var lines = await mediator.Send(new GetPhysicalCountLinesQuery
             {
                 CompanyId = request.CompanyId,

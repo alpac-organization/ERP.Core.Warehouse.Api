@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using ERP.Core.Application.Commons.Utils;
+using ERP.Core.Database.Domain.Enums;
 
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -80,9 +81,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Pdf
 
                             row.RelativeItem().Column(column =>
                             {
+                                var countTypeLabel = page.PhysicalCount.CountType == PhysicalCountType.Surprise
+                                    ? "Sorpresivo"
+                                    : "Rutinario";
+
                                 column.Item()
                                     .AlignCenter()
-                                    .Text("REPORTE DE LEVANTAMIENTO FÍSICO")
+                                    .Text($"REPORTE DE LEVANTAMIENTO FÍSICO ({countTypeLabel.ToUpperInvariant()})")
                                     .FontSize(14)
                                     .Bold()
                                     .FontColor(TitleColor);

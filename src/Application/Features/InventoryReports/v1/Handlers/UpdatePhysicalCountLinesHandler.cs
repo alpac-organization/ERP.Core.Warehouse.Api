@@ -21,6 +21,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
             if (!access.IsSuccess)
                 return access.ErrorResponse!;
 
+            if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager))
+            {
+                return _errorManager.ThrowForbidden<Unit>(
+                    "Solo administradores y managers pueden registrar conteos en levantamientos físicos.",
+                    "ERP:FORBIDDEN");
+            }
+
             var physicalCount = await _unitOfWork.PhysicalCounts.GetByIdAsync(request.PhysicalCountId, ct);
             if (physicalCount == null || physicalCount.CompanyId != request.CompanyId)
             {
