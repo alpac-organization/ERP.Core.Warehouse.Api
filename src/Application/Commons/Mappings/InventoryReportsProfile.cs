@@ -30,7 +30,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(d => d.ProductDescription, o => o.MapFrom(s => s.Product.Description))
                 .ForMember(d => d.BranchName, o => o.MapFrom(s => s.Product.Branch != null ? s.Product.Branch.BranchName : null))
                 .ForMember(d => d.InventoryStock, o => o.MapFrom(s => s.AvailableQuantity))
-                .ForMember(d => d.UnitMeasure, o => o.MapFrom(s => s.UnitMeasure != null ? s.UnitMeasure.Symbol : null))
+                .ForMember(d => d.UnitMeasure, o => o.MapFrom(s => s.UnitMeasure != null ? (s.UnitMeasure.Name ?? s.UnitMeasure.Symbol) : null))
                 .ForMember(d => d.PhysicalStock, o => o.Ignore())
                 .ForMember(d => d.Difference, o => o.Ignore())
                 .ForMember(d => d.Observations, o => o.Ignore());
@@ -108,7 +108,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(d => d.ProductCode, o => o.MapFrom(s => s.ProductStock.Product.Code))
                 .ForMember(d => d.ProductName, o => o.MapFrom(s => s.ProductStock.Product.ProductName))
                 .ForMember(d => d.UnitMeasure, o => o.MapFrom(s =>
-                    s.ProductStock.UnitMeasure != null ? s.ProductStock.UnitMeasure.Symbol : null))
+                    s.ProductStock.UnitMeasure != null ? (s.ProductStock.UnitMeasure.Name ?? s.ProductStock.UnitMeasure.Symbol) : null))
                 .ForMember(d => d.CountedByName, o => o.Ignore());
 
             // Inventario por Periodo
