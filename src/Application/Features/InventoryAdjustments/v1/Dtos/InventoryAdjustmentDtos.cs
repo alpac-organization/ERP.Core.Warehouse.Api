@@ -54,6 +54,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Dt
         public Guid? CollaboratorId { get; set; }
         public string? CollaboratorName { get; set; }
         public string? CollaboratorIdentification { get; set; }
+        public string? CollaboratorPictureUrl { get; set; }
         public string? ChargeJustification { get; set; }
         public bool ApplyPayrollDeduction { get; set; }
         public int? NumberFortnights { get; set; }
@@ -61,8 +62,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Dt
         public Guid? DeductionId { get; set; }
 
         public string? RequestedByName { get; set; }
+        public string? RequestedByPictureUrl { get; set; }
         public DateTime CreatedAt { get; set; }
         public string? ReviewedByName { get; set; }
+        public string? ReviewedByPictureUrl { get; set; }
         public DateTime? ReviewedAt { get; set; }
         public string? ReviewComments { get; set; }
 
