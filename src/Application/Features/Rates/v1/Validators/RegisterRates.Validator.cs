@@ -39,12 +39,6 @@ public class RegisterRatesValidator : BaseRequestValidator<RegisterRatesCommand>
                     .IsInEnum().WithMessage("El período de facturación no es válido.");
             });
 
-            item.When(x => x.ValidTo.HasValue, () =>
-            {
-                item.RuleFor(x => x.ValidTo!.Value)
-                    .GreaterThanOrEqualTo(DateTime.UtcNow.Date)
-                    .WithMessage("La fecha fin debe ser mayor o igual a la fecha de inicio.");
-            });
         });
     }
 }
