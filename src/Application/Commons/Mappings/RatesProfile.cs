@@ -17,6 +17,10 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.ChargeItemId, opt => opt.MapFrom(src => src.ChargeItemId))
                 .ForMember(dest => dest.ChargeItemName, opt => opt.MapFrom(src => src.ChargeItem.Name))
                 .ForMember(dest => dest.ChargeItemCode, opt => opt.MapFrom(src => src.ChargeItem.Code))
+                .ForMember(dest => dest.WarehouseId, opt => opt.MapFrom(src => src.WarehouseId))
+                .ForMember(dest => dest.WarehouseName, opt => opt.MapFrom(src => src.Warehouse != null ? src.Warehouse.Code : null))
+                .ForMember(dest => dest.MerchandiseId, opt => opt.MapFrom(src => src.MerchandiseId))
+                .ForMember(dest => dest.MerchandiseName, opt => opt.MapFrom(src => src.Merchandise != null ? src.Merchandise.Name : null))
                 .ForMember(dest => dest.MerchandisePresentationId, opt => opt.MapFrom(src => src.MerchandisePresentationId))
                 .ForMember(dest => dest.MerchandisePresentationName, opt => opt.MapFrom(src => src.MerchandisePresentation != null ? src.MerchandisePresentation.Name : null))
                 .ForMember(dest => dest.CreatedByUserName,
@@ -52,11 +56,15 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 UsdAmount = usdAmount,
                 NioAmount = nioAmount,
                 PercentageValue = item.PercentageValue,
+                WarehouseId = item.WarehouseId,
+                MerchandiseId = item.MerchandiseId,
                 MerchandisePresentationId = item.MerchandisePresentationId,
                 RateType = item.RateType,
                 ValorType = item.ValorType,
                 BillingPeriod = item.BillingPeriod,
                 CreatedByUserId = createdByUserId,
+                ApprovedByUserId = createdByUserId,
+                ApprovedAt = createdAt,
                 CreatedAt = createdAt
             };
         }
