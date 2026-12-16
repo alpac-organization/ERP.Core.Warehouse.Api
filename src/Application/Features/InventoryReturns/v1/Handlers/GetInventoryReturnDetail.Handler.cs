@@ -39,10 +39,11 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
                     .ThenInclude(ps => ps.Product)
             .Include(r => r.Items)
                 .ThenInclude(i => i.UnitMeasure)
-            .FirstOrDefaultAsync(r =>
+            .Where(r =>
                 r.Id == request.InventoryReturnId &&
                 r.DeletedAt == null &&
-                r.Branch.CompanyId == request.CompanyId, ct);
+                r.Branch.CompanyId == request.CompanyId)
+            .FirstOrDefaultAsync(ct);
 
         if (entity is null)
             return _errorManager.ThrowNotFound<InventoryReturnDetailDto>(

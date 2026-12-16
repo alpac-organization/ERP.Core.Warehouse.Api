@@ -29,10 +29,11 @@ public class ReceiveInventoryReturnHandler(
 
         var entity = await _unitOfWork.InventoryReturns.Entities
             .Include(r => r.Branch)
-            .FirstOrDefaultAsync(r =>
+            .Where(r =>
                 r.Id == request.InventoryReturnId &&
                 r.DeletedAt == null &&
-                r.Branch.CompanyId == request.CompanyId, ct);
+                r.Branch.CompanyId == request.CompanyId)
+            .FirstOrDefaultAsync(ct);
 
         if (entity is null)
             return _errorManager.ThrowNotFound<Unit>(

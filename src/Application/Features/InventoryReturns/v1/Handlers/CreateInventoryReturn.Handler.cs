@@ -45,10 +45,11 @@ public class CreateInventoryReturnHandler(
             .Include(o => o.FuelRequest)
                 .ThenInclude(f => f.ProductStock)
             .Include(o => o.KardexMovements)
-            .FirstOrDefaultAsync(o =>
+            .Where(o =>
                 o.Id == request.InventoryOutputId &&
                 o.DeletedAt == null &&
-                o.Branch.CompanyId == request.CompanyId, ct);
+                o.Branch.CompanyId == request.CompanyId)
+            .FirstOrDefaultAsync(ct);
 
         if (output is null)
             return _errorManager.ThrowNotFound<Guid>(
@@ -112,6 +113,11 @@ public class CreateInventoryReturnHandler(
                     "La cantidad a devolver debe ser mayor a cero.",
                     "ERP:INVENTORY_RETURN_INVALID_QUANTITY");
 
+            if (decimal.Round(itemInput.ReturnedQuantity, 3) != itemInput.ReturnedQuantity)
+                return _errorManager.ThrowBadRequest<Guid>(
+                    "La cantidad a devolver admite máximo 3 decimales.",
+                    "ERP:INVENTORY_RETURN_INVALID_DECIMALS");
+
             if (!dispatchedByStock.TryGetValue(itemInput.ProductStockId, out var dispatchedInfo))
                 return _errorManager.ThrowBadRequest<Guid>(
                     "Uno de los productos seleccionados no pertenece a la salida indicada.",
@@ -122,7 +128,7 @@ public class CreateInventoryReturnHandler(
 
             if (itemInput.ReturnedQuantity > remainingReturnable)
                 return _errorManager.ThrowBadRequest<Guid>(
-                    $"La cantidad a devolver ({itemInput.ReturnedQuantity:N2}) excede el saldo devolvible ({remainingReturnable:N2}).",
+                    $"La cantidad a devolver ({itemInput.ReturnedQuantity:0.###}) excede el saldo devolvible ({remainingReturnable:0.###}).",
                     "ERP:INVENTORY_RETURN_QUANTITY_EXCEEDED");
 
             var latestKardex = await _unitOfWork.Kardex.Entities
