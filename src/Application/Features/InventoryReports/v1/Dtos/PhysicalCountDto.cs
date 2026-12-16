@@ -9,6 +9,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Dtos
 
     public class CreatePhysicalCountRequest
     {
+        public PhysicalCountType CountType { get; set; } = PhysicalCountType.Routine;
         public string? Notes { get; set; }
     }
 
@@ -16,6 +17,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Dtos
     {
         public Guid PhysicalCountId { get; set; }
         public PhysicalCountStatus Status { get; set; }
+        public PhysicalCountType CountType { get; set; }
         public string? Notes { get; set; }
         public DateTime CreatedAt { get; set; }
         public string? CreatedByName { get; set; }
@@ -31,6 +33,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Dtos
         public string? BranchName { get; set; }
 
         public PhysicalCountStatus Status { get; set; }
+        public PhysicalCountType CountType { get; set; }
         public string? Notes { get; set; }
 
         public DateTime CreatedAt { get; set; }
@@ -74,6 +77,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Dtos
 
         public string? CountedByName { get; set; }
         public DateTime? CountedAt { get; set; }
+
+        public decimal UnitCost { get; set; }
+        public Guid? AdjustmentRequestId { get; set; }
+        public string? AdjustmentRequestCode { get; set; }
+        public InventoryAdjustmentStatus? AdjustmentStatus { get; set; }
+        public InventoryAdjustmentReason? AdjustmentReason { get; set; }
     }
 
     public class UpdatePhysicalCountLineSource

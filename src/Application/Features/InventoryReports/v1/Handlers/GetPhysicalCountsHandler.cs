@@ -2,6 +2,7 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -18,6 +19,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
             var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, ct);
             if (!access.IsSuccess)
                 return access.ErrorResponse!;
+
+            if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager))
+            {
+                return _errorManager.ThrowForbidden<List<PhysicalCountListItemDto>>(
+                    "Solo administradores y managers pueden consultar levantamientos físicos.",
+                    "ERP:FORBIDDEN");
+            }
 
             var physicalCounts = await _unitOfWork.PhysicalCounts.Entities
                 .AsNoTracking()

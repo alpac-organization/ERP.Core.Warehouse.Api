@@ -2,6 +2,7 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -18,6 +19,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
             var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, ct);
             if (!access.IsSuccess)
                 return access.ErrorResponse!;
+
+            if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager))
+            {
+                return _errorManager.ThrowForbidden<PhysicalCountLinesPageDto>(
+                    "Solo administradores y managers pueden consultar el detalle de levantamientos físicos.",
+                    "ERP:FORBIDDEN");
+            }
 
             var physicalCount = await _unitOfWork.PhysicalCounts.Entities
                 .AsNoTracking()
@@ -79,9 +87,30 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
             string? GetUserName(Guid? id) =>
                 id.HasValue && users.TryGetValue(id.Value, out var name) ? name : null;
 
+            var lineIds = lines.Select(l => l.Id).ToList();
+            var latestAdjustmentsByLineId = lineIds.Count == 0
+                ? new Dictionary<Guid, (Guid Id, string Code, InventoryAdjustmentStatus Status, InventoryAdjustmentReason Reason)>()
+                : (await _unitOfWork.InventoryAdjustmentRequests.Entities
+                    .AsNoTracking()
+                    .Where(adj => adj.DeletedAt == null && lineIds.Contains(adj.PhysicalCountLineId))
+                    .OrderByDescending(adj => adj.CreatedAt)
+                    .Select(adj => new { adj.PhysicalCountLineId, adj.Id, adj.Code, adj.Status, adj.Reason })
+                    .ToListAsync(ct))
+                    .GroupBy(x => x.PhysicalCountLineId)
+                    .ToDictionary(g => g.Key, g => { var first = g.First(); return (first.Id, first.Code, first.Status, first.Reason); });
+
             for (var i = 0; i < lines.Count; i++)
             {
                 mapped[i].CountedByName = GetUserName(lines[i].CountedByUserId);
+                mapped[i].UnitCost = lines[i].ProductStock?.WeightedAverageCost ?? 0m;
+
+                if (latestAdjustmentsByLineId.TryGetValue(lines[i].Id, out var adjustment))
+                {
+                    mapped[i].AdjustmentRequestId = adjustment.Id;
+                    mapped[i].AdjustmentRequestCode = adjustment.Code;
+                    mapped[i].AdjustmentStatus = adjustment.Status;
+                    mapped[i].AdjustmentReason = adjustment.Reason;
+                }
             }
 
             var summary = mapper.Map<PhysicalCountSummaryDto>(physicalCount);

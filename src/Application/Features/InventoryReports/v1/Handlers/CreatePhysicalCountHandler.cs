@@ -22,6 +22,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
             if (!access.IsSuccess)
                 return access.ErrorResponse!;
 
+            if (access.Role?.RoleType is not (RoleType.Administrator or RoleType.Manager))
+            {
+                return _errorManager.ThrowForbidden<CreatePhysicalCountResponse>(
+                    "Solo administradores y managers pueden iniciar levantamientos físicos.",
+                    "ERP:FORBIDDEN");
+            }
+
             var branchId = access.Profile.BranchId;
             request.BranchId = branchId;
 

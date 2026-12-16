@@ -381,6 +381,7 @@ public class InventoryReportsController(IMediator mediator) : ApiControllerBase
             CompanyId = company_id,
             ModuleCode = module_code,
             UserId = Guid.Parse(userIdStr ?? ""),
+            CountType = payload?.CountType ?? PhysicalCountType.Routine,
             Notes = payload?.Notes
         };
 
