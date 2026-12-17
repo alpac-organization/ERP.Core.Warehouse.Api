@@ -31,6 +31,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.CustomerInformation, opt => opt.MapFrom(src =>
                     src.Consignees.Where(c => c.DeletedAt == null).Select(c => c.Customer).FirstOrDefault()))
                 .ForMember(dest => dest.Consignees, opt => opt.MapFrom(src => src.Consignees.Where(c => c.DeletedAt == null)))
+                .ForMember(dest => dest.AgencyName, opt => opt.MapFrom(src => src.Agency.Name))
                 .ForMember(dest => dest.CostCenterInformation, opt => opt.MapFrom(src => src.CostCenter));
         }
     }
