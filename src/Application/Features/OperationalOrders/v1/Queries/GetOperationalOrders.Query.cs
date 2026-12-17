@@ -7,15 +7,12 @@ using ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Dtos;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Queries
 {
-    public class GetOperationalOrdersQuery : BaseRequest, IRequest<PagedResponse<OperationalOrderDto>>
+    public class GetOperationalOrdersQuery : BaseRequest, IRequest<OperationalOrderListResponseDto>
     {
         public string? PoCode { get; set; }
         public string? CustomerCif { get; set; }
-
-        /// <summary>
-        /// Filtra por consignatario/cliente de la DUCA (colección), sin duplicar filas de la orden.
-        /// </summary>
-        public Guid? CustomerId { get; set; }
+        public string? DocumentNumber { get; set; }
+        public string? ReceptionCode { get; set; }
 
         /// <summary>
         /// Agencia que trajo la carga.
@@ -29,11 +26,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Queri
 
         public DocumentType? DocumentType { get; set; }
         public OperationalOrderStatus? Status { get; set; }
-
-        /// <summary>
-        /// Filtrar por órdenes que tienen al menos un consignatario.
-        /// </summary>
-        public bool? HasConsignees { get; set; }
+        public bool? IsAlerted { get; set; }
 
         public int PageSize { get; set; }
         public int PageNumber { get; set; }
