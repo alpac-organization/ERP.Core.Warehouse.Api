@@ -20,5 +20,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Dtos
 
         /// Modalidad operativa de atención (por cliente o por agencia).
         public DucaBillingMode? BillingMode { get; set; }
+
+        public class Stats
+        {
+            public int PendingDocuments { get; set; }
+        }
     }
 }
