@@ -8,18 +8,15 @@ using ERP.Core.Database.Domain.Entities.Inventory;
 using ERP.Core.Database.Domain.Entities.Payrolls;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
-using ERP.Core.Database.Application.Commons.Interfaces.Services;
 
 using ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Commands;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Dtos;
-using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Handlers
 {
     public class ReviewInventoryAdjustmentRequestHandler(
         IUnitOfWork unitOfWork,
-        IErrorManager errorManager,
-        ICodeGenerator codeGenerator) : BaseValidatorHandler<ReviewInventoryAdjustmentRequestCommand, ReviewInventoryAdjustmentRequestResponse>(unitOfWork, errorManager)
+        IErrorManager errorManager) : BaseValidatorHandler<ReviewInventoryAdjustmentRequestCommand, ReviewInventoryAdjustmentRequestResponse>(unitOfWork, errorManager)
     {
         public override async Task<ReviewInventoryAdjustmentRequestResponse> Handle(
             ReviewInventoryAdjustmentRequestCommand request,
@@ -82,10 +79,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 };
             }
 
-            // Aprobación:
-            // - Sobrante: genera una Entrada de Inventario en estado PendingReview (pasa a Entradas pendientes;
-            //   el Kardex Ajuste Entrada y actualización de stock al último costo promedio ponderado se aplican al registrar la entrada).
-            // - Faltante: genera Salida de Inventario + Kardex Ajuste Salida + actualización de stock + deducción opcional.
+            // Aprobación de Gerencia:
+            // El movimiento queda registrado en el historial de Ajustes (Ajuste por entrada / Ajuste por salida),
+            // actualiza stock y registra su movimiento en Kardex al último costo promedio ponderado (sin generar registros en Entradas ni Salidas).
             var stock = adjustment.ProductStock;
             var currentQty = Math.Round(stock.AvailableQuantity, 3, MidpointRounding.AwayFromZero);
 
@@ -111,127 +107,29 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
             var qty = Math.Round(adjustment.AdjustmentQuantity, 3, MidpointRounding.AwayFromZero);
             var movementValue = Math.Round(qty * unitCost, 2, MidpointRounding.AwayFromZero);
 
-            var branchCode = (adjustment.Branch?.BranchCode ?? "GEN").Trim().ToUpperInvariant();
             var kardexType = stock.Product?.ProductUsageType == ProductUsageType.Administrative
                 ? KardexType.Administrative
                 : KardexType.Operational;
 
-            Guid? createdEntryId = null;
-            Guid? createdOutputId = null;
-
+            decimal newQty;
             if (adjustment.IsSurplus)
             {
-                var (isCodeGenerated, generatedEntryCode) =
-                    await codeGenerator.GenerateCodeToInventoryPendingInputs(branchCode, ct);
-
-                if (!isCodeGenerated || string.IsNullOrWhiteSpace(generatedEntryCode))
+                newQty = Math.Round(currentQty + qty, 3, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                if (currentQty < qty)
                 {
                     return _errorManager.ThrowBadRequest<ReviewInventoryAdjustmentRequestResponse>(
-                        "Ocurrió un error al generar el código para la entrada de inventario.",
-                        "ERP:01");
+                        $"Stock insuficiente para aplicar el ajuste por salida. Disponible actual: {currentQty}, ajuste requerido: {qty}.",
+                        "ERP:INSUFFICIENT_STOCK");
                 }
 
-                var additionalData = new PurchaseOrderEntryAdditionalData
-                {
-                    ProcessedByUserId = adjustment.RequestedByUserId,
-                    Items =
-                    [
-                        new PurchaseOrderEntryAdditionalItem
-                        {
-                            ProductId = adjustment.ProductId,
-                            ProductName = stock.Product?.ProductName,
-                            ProductCode = stock.Product?.Code,
-                            Quantity = qty,
-                            UnitPrice = unitCost,
-                            OriginalCurrency = Currency.NIO,
-                            OriginalUnitPrice = unitCost,
-                            UnitMeasureId = stock.UnitMeasureId,
-                            UnitMeasureName = stock.UnitMeasure?.Name,
-                            UnitMeasureSymbol = stock.UnitMeasure?.Symbol,
-                            CostCenterId = adjustment.CostCenterId,
-                            CostCenterName = adjustment.CostCenter?.CostCenterName,
-                            CostCenterCode = adjustment.CostCenter?.CostCenterCode,
-                            CostCenterDescription = adjustment.CostCenter?.Description,
-                            CostCenterCoilCode = adjustment.CostCenter?.CoilCode
-                        }
-                    ]
-                };
-
-                var entry = new InventoryEntry
-                {
-                    Id = Guid.NewGuid(),
-                    Code = generatedEntryCode.ToUpperInvariant(),
-                    EntryType = EntryType.InventoryAdjustment,
-                    EntryStatus = EntryStatus.PendingReview,
-                    Observations = $"Ajuste de inventario ({adjustment.Code}): {adjustment.Justification}",
-                    WorkAreaId = adjustment.WorkAreaId,
-                    BranchId = adjustment.BranchId,
-                    AdditionalData = JsonSerializer.Serialize(additionalData, JsonManager.SnakeCaseOptions)
-                };
-
-                await _unitOfWork.InventoryEntries.RegisterInventoryEntry(entry);
-                createdEntryId = entry.Id;
-
-                adjustment.Status = InventoryAdjustmentStatus.Approved;
-                adjustment.InventoryEntryId = createdEntryId;
-
-                await _unitOfWork.SaveChangesAsync(ct);
-
-                return new ReviewInventoryAdjustmentRequestResponse
-                {
-                    InventoryAdjustmentRequestId = adjustment.Id,
-                    Status = adjustment.Status,
-                    InventoryEntryId = createdEntryId
-                };
+                newQty = Math.Round(currentQty - qty, 3, MidpointRounding.AwayFromZero);
             }
-
-            if (currentQty < qty)
-            {
-                return _errorManager.ThrowBadRequest<ReviewInventoryAdjustmentRequestResponse>(
-                    $"Stock insuficiente para aplicar la salida por ajuste. Disponible actual: {currentQty}, ajuste requerido: {qty}.",
-                    "ERP:INSUFFICIENT_STOCK");
-            }
-
-            var newQty = Math.Round(currentQty - qty, 3, MidpointRounding.AwayFromZero);
-
-            var removalReasonId = await _unitOfWork.ReasonsInventoryRemoval.Entities
-                .AsNoTracking()
-                .Where(r => r.DeletedAt == null && r.IsActive)
-                .OrderBy(r => r.CreatedAt)
-                .Select(r => (Guid?)r.Id)
-                .FirstOrDefaultAsync(ct);
-
-            if (!removalReasonId.HasValue)
-            {
-                return _errorManager.ThrowBadRequest<ReviewInventoryAdjustmentRequestResponse>(
-                    "No existe un motivo de salida de inventario activo configurado para generar la salida por ajuste.",
-                    "ERP:MISSING_REMOVAL_REASON");
-            }
-
-            var outputCount = await _unitOfWork.InventoryOutputs.Entities
-                .AsNoTracking()
-                .Where(o => o.BranchId == adjustment.BranchId)
-                .CountAsync(ct);
-
-            var output = new Database.Domain.Entities.Inventory.InventoryOutputs
-            {
-                Id = Guid.NewGuid(),
-                Code = $"SAL-AJ-{branchCode}-{(outputCount + 1):D4}",
-                Status = InventoryOutputsStatus.Dispatched,
-                Observations = $"Ajuste de inventario ({adjustment.Code}): {adjustment.Justification}",
-                BranchId = adjustment.BranchId,
-                WorkAreaId = adjustment.WorkAreaId,
-                CostCenterId = adjustment.CostCenterId,
-                ReasonsInventoryRemovalId = removalReasonId.Value,
-                DispatchedByUserId = request.UserId,
-                DispatchedAt = now,
-                DispatchedJustification = adjustment.Justification
-            };
-
-            await _unitOfWork.InventoryOutputs.RegisterInventoryOutput(output);
-            createdOutputId = output.Id;
 
             stock.AvailableQuantity = newQty;
+            stock.WeightedAverageCost = unitCost;
             stock.Status = newQty <= 0m
                 ? ProductStockStatus.Empty
                 : newQty <= stock.MinimumStock
@@ -245,11 +143,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 Id = Guid.NewGuid(),
                 KardexType = kardexType,
                 ReferenceType = ReferenceType.None,
-                MovementType = KardexMovementType.AdjustmentExit,
+                MovementType = adjustment.IsSurplus
+                    ? KardexMovementType.AdjustmentEntry
+                    : KardexMovementType.AdjustmentExit,
                 Units = qty,
                 UnitCost = unitCost,
-                TotalInput = 0m,
-                TotalOutput = movementValue,
+                TotalInput = adjustment.IsSurplus ? movementValue : 0m,
+                TotalOutput = adjustment.IsSurplus ? 0m : movementValue,
                 TotalUnits = newQty,
                 AverageCost = unitCost,
                 TotalKardex = newTotalKardex,
@@ -258,16 +158,17 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 ProductId = adjustment.ProductId,
                 MovementByUserId = request.UserId,
                 WorkAreaId = adjustment.WorkAreaId,
-                CostCenterId = adjustment.CostCenterId,
-                InventoryEntryId = createdEntryId,
-                InventoryOutputId = createdOutputId
+                CostCenterId = adjustment.CostCenterId
             };
 
             await _unitOfWork.Kardex.RegisterKardexMovement(kardex);
 
-            // Si es por Daño y Gerencia autoriza el cobro vía deducción a nómina
+            // Si es Daño/Deterioro/Obsolescencia o Manejo/Despacho con Deducible Colaborador y Gerencia autoriza el cobro vía deducción a nómina
             Guid? createdDeductionId = null;
-            var applyDeduction = adjustment.Reason == InventoryAdjustmentReason.Damage &&
+            var isCollaboratorChargeable =
+                adjustment.Reason is InventoryAdjustmentReason.Damage or InventoryAdjustmentReason.HandlingDispatch &&
+                adjustment.DeductibleType == InventoryAdjustmentDeductibleType.Collaborator;
+            var applyDeduction = isCollaboratorChargeable &&
                                  (request.ApplyPayrollDeduction ?? adjustment.ApplyPayrollDeduction);
 
             adjustment.ApplyPayrollDeduction = applyDeduction;
@@ -395,8 +296,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
             }
 
             adjustment.Status = InventoryAdjustmentStatus.Approved;
-            adjustment.InventoryEntryId = createdEntryId;
-            adjustment.InventoryOutputId = createdOutputId;
             adjustment.KardexId = kardex.Id;
 
             await _unitOfWork.SaveChangesAsync(ct);
@@ -405,8 +304,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
             {
                 InventoryAdjustmentRequestId = adjustment.Id,
                 Status = adjustment.Status,
-                InventoryEntryId = createdEntryId,
-                InventoryOutputId = createdOutputId,
                 KardexId = kardex.Id,
                 DeductionId = createdDeductionId
             };
