@@ -26,24 +26,25 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 return access.ErrorResponse!;
 
             var roleType = access.Role?.RoleType;
-            if (roleType is not (RoleType.Administrator or RoleType.Manager))
-            {
-                return _errorManager.ThrowForbidden<PagedResponse<InventoryAdjustmentRequestDto>>(
-                    "Solo administradores y managers pueden consultar solicitudes de ajuste de inventario.",
-                    "ERP:FORBIDDEN");
-            }
+            var isAdministrator = roleType == RoleType.Administrator;
+            var isManager = roleType == RoleType.Manager;
 
             var query = _unitOfWork.InventoryAdjustmentRequests.Entities
                 .AsNoTracking()
                 .Where(adj => adj.DeletedAt == null && adj.CompanyId == request.CompanyId);
 
-            if (roleType == RoleType.Manager)
+            if (!isAdministrator)
             {
                 query = query.Where(adj => adj.BranchId == access.Profile.BranchId);
             }
             else if (request.BranchId.HasValue)
             {
                 query = query.Where(adj => adj.BranchId == request.BranchId.Value);
+            }
+
+            if (!isAdministrator && !isManager)
+            {
+                query = query.Where(adj => adj.WorkAreaId == access.Profile.AreaId);
             }
 
             if (request.PhysicalCountId.HasValue)
@@ -54,6 +55,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
 
             if (request.Reason.HasValue)
                 query = query.Where(adj => adj.Reason == request.Reason.Value);
+
+            if (request.DeductibleType.HasValue)
+                query = query.Where(adj => adj.DeductibleType == request.DeductibleType.Value);
+
+            if (request.IsSurplus.HasValue)
+                query = query.Where(adj => adj.IsSurplus == request.IsSurplus.Value);
 
             if (request.CountType.HasValue)
                 query = query.Where(adj => adj.PhysicalCount.CountType == request.CountType.Value);
@@ -179,6 +186,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
             UnitCost = adj.UnitCost,
             TotalCost = adj.TotalCost,
             Reason = adj.Reason,
+            DeductibleType = adj.DeductibleType,
             Status = adj.Status,
             Justification = adj.Justification,
             CollaboratorId = adj.CollaboratorId,

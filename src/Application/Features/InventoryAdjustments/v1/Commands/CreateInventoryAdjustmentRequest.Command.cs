@@ -15,15 +15,16 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Co
         public Guid PhysicalCountLineId { get; set; }
 
         public InventoryAdjustmentReason Reason { get; set; }
+        public InventoryAdjustmentDeductibleType? DeductibleType { get; set; }
         public string Justification { get; set; } = string.Empty;
 
         /// <summary>
-        /// Obligatorio cuando Reason == Damage.
+        /// Obligatorio cuando Reason es Damage o HandlingDispatch y DeductibleType == Collaborator.
         /// </summary>
         public Guid? CollaboratorId { get; set; }
 
         /// <summary>
-        /// Justificación del cargo al colaborador (obligatorio cuando Reason == Damage).
+        /// Justificación del cargo al colaborador (obligatorio cuando DeductibleType == Collaborator).
         /// </summary>
         public string? ChargeJustification { get; set; }
     }
