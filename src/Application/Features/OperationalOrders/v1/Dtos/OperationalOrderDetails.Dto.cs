@@ -22,23 +22,43 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Dtos
         public string? AgencyName { get; set; }
 
         /// <summary>
-        /// Consignatarios/clientes de la DUCA. La DUCA no se duplica; los clientes se asocian aquí.
+        /// Consignatarios/clientes de la DUCA. Por cada consignatario se incluye
+        /// su información de cliente y la colección de mercaderías asociadas.
         /// </summary>
-        public List<OperationalOrderConsigneeDto> Consignees { get; set; } = [];
-
+        public List<ConsigneeDetailDto> Consignees { get; set; } = [];
 
         //Información de recepción de alpac.
-        public CustomerDto? CustomerInformation { get; set; }
         public CostCenterInformation? CostCenterInformation { get; set; }
         public ReceptionEntranceDetailsDto? ReceptionEntranceInformation { get; set; }
     }
 
-    public class OperationalOrderConsigneeDto
+    public class ConsigneeDetailDto
     {
         public Guid OperationalOrderConsigneeId { get; set; }
         public Guid CustomerId { get; set; }
         public string? CustomerName { get; set; }
         public string? CustomerCif { get; set; }
+
+        /// <summary>
+        /// Información completa del cliente consignatario.
+        /// </summary>
+        public CustomerDto? Customer { get; set; }
+
+        /// <summary>
+        /// Mercaderías de este consignatario (solo los datos que se llenan en el command por mercadería).
+        /// </summary>
+        public List<MerchandiseDetailDto> Merchandises { get; set; } = [];
     }
 
+    public class MerchandiseDetailDto
+    {
+        public Guid? MerchandiseId { get; set; }
+        public string? MerchandiseName { get; set; }
+        public Guid? MerchandisePresentationId { get; set; }
+        public string? MerchandisePresentationName { get; set; }
+        public string? MerchandiseDescription { get; set; }
+        public decimal? Quantity { get; set; }
+        public decimal? Weight { get; set; }
+        public decimal? PackageCount { get; set; }
+    }
 }
