@@ -77,6 +77,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             return _unitOfWork.OperationalOrders.Entities
                 .Include(po => po.CostCenter)
                 .Include(po => po.Reception)
+                .Include(po => po.Agency)
                 .Include(po => po.Consignees)
                     .ThenInclude(c => c.Customer)
                 .Where(po => po.CompanyId == request.CompanyId &&

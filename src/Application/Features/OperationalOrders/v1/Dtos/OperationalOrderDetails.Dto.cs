@@ -19,6 +19,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Dtos
         /// Agencia que trajo la carga (operativo).
         /// </summary>
         public Guid? AgencyId { get; set; }
+        public string? AgencyName { get; set; }
 
         /// <summary>
         /// Consignatarios/clientes de la DUCA. La DUCA no se duplica; los clientes se asocian aquí.
