@@ -27,16 +27,27 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Va
                 .MaximumLength(1000)
                 .WithMessage("La justificación no puede exceder los 1000 caracteres.");
 
-            When(x => x.Reason == InventoryAdjustmentReason.Damage, () =>
+            When(x => x.Reason is InventoryAdjustmentReason.Damage or InventoryAdjustmentReason.HandlingDispatch, () =>
+            {
+                RuleFor(x => x.DeductibleType)
+                    .NotNull()
+                    .WithMessage("Debe seleccionar a quién aplica el deducible (Colaborador, Empresa o Terceros).")
+                    .IsInEnum()
+                    .WithMessage("El tipo de deducible no es válido.");
+            });
+
+            When(x =>
+                x.Reason is InventoryAdjustmentReason.Damage or InventoryAdjustmentReason.HandlingDispatch &&
+                x.DeductibleType == InventoryAdjustmentDeductibleType.Collaborator, () =>
             {
                 RuleFor(x => x.CollaboratorId)
                     .NotNull()
                     .NotEqual(Guid.Empty)
-                    .WithMessage("Para ajustes por daño debe seleccionar al colaborador responsable.");
+                    .WithMessage("Para deducible a colaborador debe seleccionar al colaborador responsable.");
 
                 RuleFor(x => x.ChargeJustification)
                     .NotEmpty()
-                    .WithMessage("Para ajustes por daño debe ingresar la justificación del cargo al colaborador.")
+                    .WithMessage("Para deducible a colaborador debe ingresar la justificación del cargo.")
                     .MaximumLength(1000)
                     .WithMessage("La justificación del cargo no puede exceder los 1000 caracteres.");
             });

@@ -1,24 +1,19 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
-using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Inventory;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
-using ERP.Core.Database.Application.Commons.Interfaces.Services;
 
 using ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Commands;
 using ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Dtos;
-using ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Dtos;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Handlers
 {
     public class CreateInventoryAdjustmentRequestHandler(
         IUnitOfWork unitOfWork,
-        IErrorManager errorManager,
-        ICodeGenerator codeGenerator)
+        IErrorManager errorManager)
         : BaseValidatorHandler<CreateInventoryAdjustmentRequestCommand, CreateInventoryAdjustmentRequestResponse>(unitOfWork, errorManager)
     {
         public override async Task<CreateInventoryAdjustmentRequestResponse> Handle(
@@ -83,21 +78,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
             }
 
             var isSurplus = difference > 0m;
-            var isVolumeProduct = line.ProductStock.UnitMeasure?.Type == UnitMeasureType.Volume;
-
-            if (isSurplus && request.Reason == InventoryAdjustmentReason.Damage)
-            {
-                return _errorManager.ThrowBadRequest<CreateInventoryAdjustmentRequestResponse>(
-                    "El motivo Daño únicamente aplica cuando existe un faltante de inventario.",
-                    "ERP:INVALID_ADJUSTMENT_REASON");
-            }
-
-            if (!isSurplus && isVolumeProduct && request.Reason == InventoryAdjustmentReason.Damage)
-            {
-                return _errorManager.ThrowBadRequest<CreateInventoryAdjustmentRequestResponse>(
-                    "El motivo Daño o pérdida solo aplica a productos físicos, no de volumen.",
-                    "ERP:INVALID_ADJUSTMENT_REASON");
-            }
+            var requiresDeductible = request.Reason is InventoryAdjustmentReason.Damage or InventoryAdjustmentReason.HandlingDispatch;
+            var isCollaboratorDeductible =
+                requiresDeductible &&
+                request.DeductibleType == InventoryAdjustmentDeductibleType.Collaborator;
 
             var hasActiveRequest = await _unitOfWork.InventoryAdjustmentRequests.Entities
                 .AsNoTracking()
@@ -115,7 +99,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                     "ERP:ADJUSTMENT_REQUEST_EXISTS");
             }
 
-            if (request.Reason == InventoryAdjustmentReason.Damage)
+            if (isCollaboratorDeductible)
             {
                 var collaboratorExists = await _unitOfWork.Collaborators.Entities
                     .AsNoTracking()
@@ -168,61 +152,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
 
             var workAreaId = line.ProductStock.CostCenter?.WorkAreaId ?? access.Profile.AreaId;
 
-            Guid? createdEntryId = null;
-            if (isSurplus)
-            {
-                var (isCodeGenerated, generatedEntryCode) =
-                    await codeGenerator.GenerateCodeToInventoryPendingInputs(branchCode, ct);
-
-                if (!isCodeGenerated || string.IsNullOrWhiteSpace(generatedEntryCode))
-                {
-                    return _errorManager.ThrowBadRequest<CreateInventoryAdjustmentRequestResponse>(
-                        "Ocurrió un error al generar el código para la entrada de inventario.",
-                        "ERP:01");
-                }
-
-                var additionalData = new PurchaseOrderEntryAdditionalData
-                {
-                    ProcessedByUserId = request.UserId,
-                    Items =
-                    [
-                        new PurchaseOrderEntryAdditionalItem
-                        {
-                            ProductId = line.ProductStock.ProductId,
-                            ProductName = line.ProductStock.Product?.ProductName,
-                            ProductCode = line.ProductStock.Product?.Code,
-                            Quantity = adjustmentQuantity,
-                            UnitPrice = unitCost,
-                            OriginalCurrency = Currency.NIO,
-                            OriginalUnitPrice = unitCost,
-                            UnitMeasureId = line.ProductStock.UnitMeasureId,
-                            UnitMeasureName = line.ProductStock.UnitMeasure?.Name,
-                            UnitMeasureSymbol = line.ProductStock.UnitMeasure?.Symbol,
-                            CostCenterId = line.ProductStock.CostCenterId,
-                            CostCenterName = line.ProductStock.CostCenter?.CostCenterName,
-                            CostCenterCode = line.ProductStock.CostCenter?.CostCenterCode,
-                            CostCenterDescription = line.ProductStock.CostCenter?.Description,
-                            CostCenterCoilCode = line.ProductStock.CostCenter?.CoilCode
-                        }
-                    ]
-                };
-
-                var entry = new InventoryEntry
-                {
-                    Id = Guid.NewGuid(),
-                    Code = generatedEntryCode.ToUpperInvariant(),
-                    EntryType = EntryType.InventoryAdjustment,
-                    EntryStatus = EntryStatus.PendingReview,
-                    Observations = $"Ajuste de inventario ({code}): {request.Justification.Trim()}",
-                    WorkAreaId = workAreaId,
-                    BranchId = line.PhysicalCount.BranchId,
-                    AdditionalData = JsonSerializer.Serialize(additionalData, JsonManager.SnakeCaseOptions)
-                };
-
-                await _unitOfWork.InventoryEntries.RegisterInventoryEntry(entry);
-                createdEntryId = entry.Id;
-            }
-
             var entity = new InventoryAdjustmentRequest
             {
                 Id = Guid.NewGuid(),
@@ -242,17 +171,15 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 UnitCost = unitCost,
                 TotalCost = totalCost,
                 Reason = request.Reason,
-                Status = isSurplus ? InventoryAdjustmentStatus.Approved : InventoryAdjustmentStatus.PendingReview,
+                DeductibleType = requiresDeductible ? request.DeductibleType : null,
+                Status = InventoryAdjustmentStatus.PendingReview,
                 Justification = request.Justification.Trim(),
-                CollaboratorId = request.Reason == InventoryAdjustmentReason.Damage ? request.CollaboratorId : null,
-                ChargeJustification = request.Reason == InventoryAdjustmentReason.Damage ? request.ChargeJustification?.Trim() : null,
-                ApplyPayrollDeduction = request.Reason == InventoryAdjustmentReason.Damage,
-                NumberFortnights = request.Reason == InventoryAdjustmentReason.Damage ? 1 : null,
-                DeductionAmount = request.Reason == InventoryAdjustmentReason.Damage ? totalCost : null,
-                RequestedByUserId = request.UserId,
-                ReviewedByUserId = isSurplus ? request.UserId : null,
-                ReviewedAt = isSurplus ? NicaraguaTime.Now() : null,
-                InventoryEntryId = createdEntryId
+                CollaboratorId = isCollaboratorDeductible ? request.CollaboratorId : null,
+                ChargeJustification = isCollaboratorDeductible ? request.ChargeJustification?.Trim() : null,
+                ApplyPayrollDeduction = isCollaboratorDeductible,
+                NumberFortnights = isCollaboratorDeductible ? 1 : null,
+                DeductionAmount = isCollaboratorDeductible ? totalCost : null,
+                RequestedByUserId = request.UserId
             };
 
             await _unitOfWork.InventoryAdjustmentRequests.RegisterAdjustmentRequest(entity);

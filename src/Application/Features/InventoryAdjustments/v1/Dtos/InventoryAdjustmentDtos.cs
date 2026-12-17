@@ -48,6 +48,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Dt
         public decimal TotalCost { get; set; }
 
         public InventoryAdjustmentReason Reason { get; set; }
+        public InventoryAdjustmentDeductibleType? DeductibleType { get; set; }
         public InventoryAdjustmentStatus Status { get; set; }
         public string Justification { get; set; } = null!;
 

@@ -12,6 +12,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Qu
         public Guid? PhysicalCountId { get; set; }
         public InventoryAdjustmentStatus? Status { get; set; }
         public InventoryAdjustmentReason? Reason { get; set; }
+        public InventoryAdjustmentDeductibleType? DeductibleType { get; set; }
+        public bool? IsSurplus { get; set; }
         public PhysicalCountType? CountType { get; set; }
         public string? Code { get; set; }
         public int PageNumber { get; set; } = 1;
