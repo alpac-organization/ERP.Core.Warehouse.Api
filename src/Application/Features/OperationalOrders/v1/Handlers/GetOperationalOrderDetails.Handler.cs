@@ -33,6 +33,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                     .ThenInclude(reception => reception.ReceptionTransport)
                 .Include(po => po.Reception)
                     .ThenInclude(reception => reception.CustomsBranches)
+                .Include(po => po.Reception)
+                    .ThenInclude(reception => reception.OperationalOrders)
                 .Include(po => po.CostCenter)
                 .Include(po => po.Consignees)
                     .ThenInclude(c => c.Customer)
@@ -66,6 +68,20 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                         Quantity = a.MerchandiseQuantity,
                         Weight = a.MerchandiseWeight,
                         PackageCount = a.MerchandisePackageCount
+                    })
+                    .ToList();
+            }
+
+            if (operationalOrder.IsConsolidated && operationalOrder.Reception != null)
+            {
+                operationalOrderMapped.ConsolidatedGroup = operationalOrder.Reception.OperationalOrders
+                    .Where(o => o.Id != operationalOrder.Id)
+                    .Select(o => new ConsolidatedSiblingDto
+                    {
+                        OperationOrderId = o.Id,
+                        DocumentNumber = o.DocumentNumber,
+                        Status = o.Status,
+                        IsAlerted = o.IsAlerted
                     })
                     .ToList();
             }
