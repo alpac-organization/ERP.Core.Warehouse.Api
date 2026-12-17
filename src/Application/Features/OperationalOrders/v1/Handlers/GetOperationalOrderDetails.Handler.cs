@@ -36,12 +36,39 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                 .Include(po => po.CostCenter)
                 .Include(po => po.Consignees)
                     .ThenInclude(c => c.Customer)
+                .Include(po => po.AssignmentOperationals)
+                    .ThenInclude(a => a.Merchandise)
+                .Include(po => po.AssignmentOperationals)
+                    .ThenInclude(a => a.MerchandisePresentation)
                 .Where(po => po.Id == request.OperationalOrderId);
 
             var operationalOrder = await operationalOrdersQuery
                 .FirstOrDefaultAsync(cancellationToken);
 
+            if (operationalOrder is null)
+            {
+                return _errorManager.ThrowBadRequest<OperationalOrderDetailsDto>("La orden operativa no existe", "ERP:OPERATIONAL_ORDER_NOT_FOUND");
+            }
+
             var operationalOrderMapped = _mapper.Map<OperationalOrderDetailsDto>(operationalOrder);
+
+            foreach (var consigneeDto in operationalOrderMapped.Consignees)
+            {
+                consigneeDto.Merchandises = operationalOrder.AssignmentOperationals
+                    .Where(a => a.IsActive && a.OperationalOrderConsigneeId == consigneeDto.OperationalOrderConsigneeId)
+                    .Select(a => new MerchandiseDetailDto
+                    {
+                        MerchandiseId = a.MerchandiseId,
+                        MerchandiseName = a.Merchandise != null ? a.Merchandise.Name : null,
+                        MerchandisePresentationId = a.MerchandisePresentationId,
+                        MerchandisePresentationName = a.MerchandisePresentation != null ? a.MerchandisePresentation.Name : null,
+                        MerchandiseDescription = a.MerchandiseDescription,
+                        Quantity = a.MerchandiseQuantity,
+                        Weight = a.MerchandiseWeight,
+                        PackageCount = a.MerchandisePackageCount
+                    })
+                    .ToList();
+            }
 
             return operationalOrderMapped;
         }
