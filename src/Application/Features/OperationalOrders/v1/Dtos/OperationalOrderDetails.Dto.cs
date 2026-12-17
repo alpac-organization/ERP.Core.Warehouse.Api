@@ -1,4 +1,5 @@
 using ERP.Core.Database.Domain.Entities.Bases;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Warehouse.Api.Application.Features.Customers.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.ReceptionEntrance.v1.Dtos;
 
@@ -11,8 +12,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Dtos
         public decimal? TotalWeight { get; set; }
         public decimal? TotalPackagesCount { get; set; }
         public string? Description { get; set; }
-        public string? PolicyNumber { get; set; }
-        public bool? HasConsignees { get; set; }
         public bool? IsInTransit { get; set; }
 
         /// <summary>
@@ -30,6 +29,19 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Dtos
         //Información de recepción de alpac.
         public CostCenterInformation? CostCenterInformation { get; set; }
         public ReceptionEntranceDetailsDto? ReceptionEntranceInformation { get; set; }
+
+        /// <summary>
+        /// Documentos hermanos que comparten la misma recepción (solo si IsConsolidated).
+        /// </summary>
+        public List<ConsolidatedSiblingDto> ConsolidatedGroup { get; set; } = [];
+    }
+
+    public class ConsolidatedSiblingDto
+    {
+        public Guid OperationOrderId { get; set; }
+        public string? DocumentNumber { get; set; }
+        public OperationalOrderStatus Status { get; set; }
+        public bool IsAlerted { get; set; }
     }
 
     public class ConsigneeDetailDto
