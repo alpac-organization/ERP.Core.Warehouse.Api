@@ -162,6 +162,11 @@ namespace ERP.Core.Warehouse.Api.Middlewares
                    CryptographicOperations.FixedTimeEquals(cookieBytes, headerBytes);
         }
 
+        private static readonly JsonSerializerOptions ErrorJsonOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
+
         private static async Task ReturnError(HttpContext context, HttpStatusCode statusCode, string typeError, string description)
         {
             context.Response.ContentType = "application/json";
@@ -178,7 +183,7 @@ namespace ERP.Core.Warehouse.Api.Middlewares
                 CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss")
             };
 
-            await context.Response.WriteAsync(JsonSerializer.Serialize(response));
+            await context.Response.WriteAsync(JsonSerializer.Serialize(response, ErrorJsonOptions));
         }
     }
 }
