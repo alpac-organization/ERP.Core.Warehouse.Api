@@ -12,10 +12,11 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
     {
         public OperationalOrderProfile()
         {
-            CreateMap<OperationalOrderConsignee, OperationalOrderConsigneeDto>()
+            CreateMap<OperationalOrderConsignee, ConsigneeDetailDto>()
                 .ForMember(dest => dest.OperationalOrderConsigneeId, opt => opt.MapFrom(src => src.Id))
                 .ForMember(dest => dest.CustomerName, opt => opt.MapFrom(src => src.Customer != null ? src.Customer.LegalName : null))
-                .ForMember(dest => dest.CustomerCif, opt => opt.MapFrom(src => src.Customer != null ? src.Customer.CIFCode : null));
+                .ForMember(dest => dest.CustomerCif, opt => opt.MapFrom(src => src.Customer != null ? src.Customer.CIFCode : null))
+                .ForMember(dest => dest.Customer, opt => opt.MapFrom(src => src.Customer));
 
             CreateMap<OperationalOrder, OperationalOrderDto>()
                 .ForMember(dest => dest.OperationOrderId, opt => opt.MapFrom(src => src.Id))
@@ -28,10 +29,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
             CreateMap<OperationalOrder, OperationalOrderDetailsDto>()
                 .IncludeBase<OperationalOrder, OperationalOrderDto>()
                 .ForPath(dest => dest.ReceptionEntranceInformation, opt => opt.MapFrom(src => src.Reception))
-                .ForMember(dest => dest.CustomerInformation, opt => opt.MapFrom(src =>
-                    src.Consignees.Where(c => c.DeletedAt == null).Select(c => c.Customer).FirstOrDefault()))
                 .ForMember(dest => dest.Consignees, opt => opt.MapFrom(src => src.Consignees.Where(c => c.DeletedAt == null)))
-                .ForMember(dest => dest.AgencyName, opt => opt.MapFrom(src => src.Agency.Name))
+                .ForMember(dest => dest.AgencyName, opt => opt.MapFrom(src => src.Agency != null ? src.Agency.Name : null))
                 .ForMember(dest => dest.CostCenterInformation, opt => opt.MapFrom(src => src.CostCenter));
         }
     }
