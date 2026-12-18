@@ -7,8 +7,7 @@ using ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Dtos;
 
 namespace ERP.Core.Warehouse.Api.Infrastructure.Documents.InventoryReports;
 
-public sealed class InventoryTurnoverReportDocument(
-    InventoryTurnoverReportPdfModel model) : IDocument
+public sealed class InventoryTurnoverReportDocument(InventoryTurnoverReportPdfModel model) : IDocument
 {
     private const string BorderHex = "#CBD5E1";
     private const string AltRowBg = "#F8FAFC";

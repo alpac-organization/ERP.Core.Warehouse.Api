@@ -43,7 +43,8 @@ builder.Services.AddCors(Options =>
     {
         policy.WithOrigins(allowedOrigins ?? [])
             .AllowAnyMethod()
-            .AllowAnyHeader();
+            .AllowAnyHeader()
+            .AllowCredentials();
     });
 });
 
@@ -71,7 +72,7 @@ app.UseMiddleware<ExceptionMiddleware>();
 
 app.UseMiddleware<ApiKeyMiddleware>();
 
-app.UseMiddleware<AuthMiddleware>();
+app.UseMiddleware<SecureCookieAuthMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
