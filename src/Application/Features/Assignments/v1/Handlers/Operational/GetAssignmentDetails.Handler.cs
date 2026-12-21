@@ -10,7 +10,7 @@ using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries;
 
 using ERP.Core.Application.Commons.Interfaces;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Operational
 {
     public class GetAssignmentDetailsHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IMapper _mapper) : BaseValidatorHandler<GetAssignmentDetailsQuery, AssignmentOperationalDetailsDto>(_unitOfWork, _errorManager)
     {
@@ -29,10 +29,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
             }
 
             var assignment = await _unitOfWork.AssignmentOperationals.Entities
-                .Include(ao => ao.Merchandise)
-                .Include(ao => ao.AssignmentCollaborators)
-                    .ThenInclude(c => c.Collaborator)
-                .Include(ao => ao.Warehouse)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.Merchandise)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.Warehouse)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.Collaborators)
+                        .ThenInclude(c => c.Collaborator)
                 .Include(ao => ao.OperationalOrder)
                 .Include(ao => ao.OperationalOrderConsignee)
                     .ThenInclude(c => c!.Customer)

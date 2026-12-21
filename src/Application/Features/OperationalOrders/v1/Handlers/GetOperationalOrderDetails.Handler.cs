@@ -39,9 +39,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                 .Include(po => po.Consignees)
                     .ThenInclude(c => c.Customer)
                 .Include(po => po.AssignmentOperationals)
-                    .ThenInclude(a => a.Merchandise)
+                    .ThenInclude(a => a.AssignmentMerchandises)
+                        .ThenInclude(m => m.Merchandise)
                 .Include(po => po.AssignmentOperationals)
-                    .ThenInclude(a => a.MerchandisePresentation)
+                    .ThenInclude(a => a.AssignmentMerchandises)
+                        .ThenInclude(m => m.MerchandisePresentation)
                 .Where(po => po.Id == request.OperationalOrderId);
 
             var operationalOrder = await operationalOrdersQuery
@@ -58,23 +60,24 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
             {
                 consigneeDto.Merchandises = operationalOrder.AssignmentOperationals
                     .Where(a => a.IsActive && a.OperationalOrderConsigneeId == consigneeDto.OperationalOrderConsigneeId)
-                    .Select(a => new MerchandiseDetailDto
+                    .SelectMany(a => a.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null))
+                    .Select(m => new MerchandiseDetailDto
                     {
-                        MerchandiseId = a.MerchandiseId,
-                        MerchandiseName = a.Merchandise != null ? a.Merchandise.Name : null,
-                        MerchandisePresentationId = a.MerchandisePresentationId,
-                        MerchandisePresentationName = a.MerchandisePresentation != null ? a.MerchandisePresentation.Name : null,
-                        MerchandiseDescription = a.MerchandiseDescription,
-                        Quantity = a.MerchandiseQuantity,
-                        Weight = a.MerchandiseWeight,
-                        PackageCount = a.MerchandisePackageCount
+                        MerchandiseId = m.MerchandiseId,
+                        MerchandiseName = m.Merchandise?.Name,
+                        MerchandisePresentationId = m.MerchandisePresentationId,
+                        MerchandisePresentationName = m.MerchandisePresentation?.Name,
+                        MerchandiseDescription = m.MerchandiseDescription,
+                        Quantity = m.Quantity,
+                        Weight = m.Weight,
+                        PackageCount = m.PackageCount
                     })
                     .ToList();
             }
 
             if (operationalOrder.IsConsolidated && operationalOrder.Reception != null)
             {
-                operationalOrderMapped.ConsolidatedGroup = operationalOrder.Reception.OperationalOrders
+                operationalOrderMapped.ConsolidatedGroup = [.. operationalOrder.Reception.OperationalOrders
                     .Where(o => o.Id != operationalOrder.Id)
                     .Select(o => new ConsolidatedSiblingDto
                     {
@@ -82,8 +85,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                         DocumentNumber = o.DocumentNumber,
                         Status = o.Status,
                         IsAlerted = o.IsAlerted
-                    })
-                    .ToList();
+                    })];
             }
 
             return operationalOrderMapped;
