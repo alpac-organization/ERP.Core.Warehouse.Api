@@ -10,7 +10,7 @@ Endpoint para registrar o actualizar las coordenadas 3D (X, Y, Z, Rotación Y) d
 |-------|-------|
 | **Método** | `POST` |
 | **Endpoint** | `/api/v1/companies/{company_id}/modules/{module_code}/warehouses/{warehouse_id}/sections/{section_id}/coordinates` |
-| **Descripción** | Permite registrar coordenadas para posiciones de lotes (`LotsPositions`) y/o posiciones de racks (`RackPositions`) en una sección. `warehouse_id` y `section_id` se toman de la ruta. El `targetType` define qué tipo de posiciones se están enviando. `user_id`, `company_id`, `module_code` se toman del token y la ruta. |
+| **Descripción** | Permite registrar coordenadas para posiciones de lotes (`LotsPositions`) y/o posiciones de racks (`RackPositions`) en una sección. `warehouse_id` y `section_id` se toman de la ruta. El `target_type` define qué tipo de posiciones se están enviando. `user_id`, `company_id`, `module_code` se toman del token y la ruta. |
 
 ---
 
@@ -38,21 +38,21 @@ Endpoint para registrar o actualizar las coordenadas 3D (X, Y, Z, Rotación Y) d
 
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|-----------|-------------|
-| `lotId` | `guid` | No | Identificador del lote (opcional, para contexto). |
-| `rackId` | `guid` | No | Identificador del rack (opcional, para contexto). |
-| `targetType` | `enum (CoordinateTargetType)` | **Sí** | Tipo de posiciones a registrar: `LotsPositions` (1) o `RackPositions` (2). |
-| `lotsPositionsInformation` | `array[LotsPositionsInformation]` | Sí* | Lista de coordenadas para posiciones de lotes. Requerido si `targetType = 1`. |
-| `lotsPositionsInformation[].lotPositionId` | `guid` | Sí | Identificador de la posición del lote. |
-| `lotsPositionsInformation[].positionX` | `decimal` | Sí | Coordenada X (horizontal). |
-| `lotsPositionsInformation[].positionY` | `decimal` | Sí | Coordenada Y (vertical/altura). |
-| `lotsPositionsInformation[].positionZ` | `decimal` | Sí | Coordenada Z (profundidad). |
-| `lotsPositionsInformation[].rotationY` | `decimal` | Sí | Rotación en eje Y (grados). |
-| `rackPositionsInformation` | `array[RackPositionsInformation]` | Sí* | Lista de coordenadas para posiciones de racks. Requerido si `targetType = 2`. |
-| `rackPositionsInformation[].rackPositionId` | `guid` | Sí | Identificador de la posición del rack. |
-| `rackPositionsInformation[].positionX` | `decimal` | Sí | Coordenada X (horizontal). |
-| `rackPositionsInformation[].positionY` | `decimal` | Sí | Coordenada Y (vertical/altura). |
-| `rackPositionsInformation[].positionZ` | `decimal` | Sí | Coordenada Z (profundidad). |
-| `rackPositionsInformation[].rotationY` | `decimal` | Sí | Rotación en eje Y (grados). |
+| `lot_id` | `guid` | No | Identificador del lote (opcional, para contexto). |
+| `rack_id` | `guid` | No | Identificador del rack (opcional, para contexto). |
+| `target_type` | `enum (CoordinateTargetType)` | **Sí** | Tipo de posiciones a registrar: `LotsPositions` (1) o `RackPositions` (2). |
+| `lots_positions_information` | `array[LotsPositionsInformation]` | Sí* | Lista de coordenadas para posiciones de lotes. Requerido si `target_type = 1`. |
+| `lots_positions_information[].lot_position_id` | `guid` | Sí | Identificador de la posición del lote. |
+| `lots_positions_information[].position_x` | `decimal` | Sí | Coordenada X (horizontal). Máximo 6 decimales. |
+| `lots_positions_information[].position_y` | `decimal` | Sí | Coordenada Y (vertical/altura). Máximo 6 decimales. |
+| `lots_positions_information[].position_z` | `decimal` | Sí | Coordenada Z (profundidad). Máximo 6 decimales. |
+| `lots_positions_information[].rotation_y` | `decimal` | Sí | Rotación en eje Y (grados). Entre 0 y 360. Máximo 6 decimales. |
+| `rack_positions_information` | `array[RackPositionsInformation]` | Sí* | Lista de coordenadas para posiciones de racks. Requerido si `target_type = 2`. |
+| `rack_positions_information[].rack_position_id` | `guid` | Sí | Identificador de la posición del rack. |
+| `rack_positions_information[].position_x` | `decimal` | Sí | Coordenada X (horizontal). Máximo 6 decimales. |
+| `rack_positions_information[].position_y` | `decimal` | Sí | Coordenada Y (vertical/altura). Máximo 6 decimales. |
+| `rack_positions_information[].position_z` | `decimal` | Sí | Coordenada Z (profundidad). Máximo 6 decimales. |
+| `rack_positions_information[].rotation_y` | `decimal` | Sí | Rotación en eje Y (grados). Entre 0 y 360. Máximo 6 decimales. |
 
 \* Al menos uno de los dos arrays debe tener datos según el `targetType` seleccionado.
 
@@ -67,25 +67,25 @@ Endpoint para registrar o actualizar las coordenadas 3D (X, Y, Z, Rotación Y) d
 
 ```json
 {
-  "lotId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "targetType": 1,
-  "lotsPositionsInformation": [
+  "lot_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "target_type": 1,
+  "lots_positions_information": [
     {
-      "lotPositionId": "3fa85f64-5717-4562-b3fc-2c963f66afa7",
-      "positionX": 10.50,
-      "positionY": 0.00,
-      "positionZ": 5.25,
-      "rotationY": 0.00
+      "lot_position_id": "3fa85f64-5717-4562-b3fc-2c963f66afa7",
+      "position_x": 10.50,
+      "position_y": 0.00,
+      "position_z": 5.25,
+      "rotation_y": 0.00
     },
     {
-      "lotPositionId": "3fa85f64-5717-4562-b3fc-2c963f66afa8",
-      "positionX": 12.50,
-      "positionY": 0.00,
-      "positionZ": 5.25,
-      "rotationY": 90.00
+      "lot_position_id": "3fa85f64-5717-4562-b3fc-2c963f66afa8",
+      "position_x": 12.50,
+      "position_y": 0.00,
+      "position_z": 5.25,
+      "rotation_y": 90.00
     }
   ],
-  "rackPositionsInformation": []
+  "rack_positions_information": []
 }
 ```
 
@@ -93,23 +93,23 @@ Endpoint para registrar o actualizar las coordenadas 3D (X, Y, Z, Rotación Y) d
 
 ```json
 {
-  "rackId": "3fa85f64-5717-4562-b3fc-2c963f66afa9",
-  "targetType": 2,
-  "lotsPositionsInformation": [],
-  "rackPositionsInformation": [
+  "rack_id": "3fa85f64-5717-4562-b3fc-2c963f66afa9",
+  "target_type": 2,
+  "lots_positions_information": [],
+  "rack_positions_information": [
     {
-      "rackPositionId": "3fa85f64-5717-4562-b3fc-2c963f66afb0",
-      "positionX": 0.00,
-      "positionY": 0.00,
-      "positionZ": 0.00,
-      "rotationY": 0.00
+      "rack_position_id": "3fa85f64-5717-4562-b3fc-2c963f66afb0",
+      "position_x": 0.00,
+      "position_y": 0.00,
+      "position_z": 0.00,
+      "rotation_y": 0.00
     },
     {
-      "rackPositionId": "3fa85f64-5717-4562-b3fc-2c963f66afb1",
-      "positionX": 3.00,
-      "positionY": 0.00,
-      "positionZ": 0.00,
-      "rotationY": 0.00
+      "rack_position_id": "3fa85f64-5717-4562-b3fc-2c963f66afb1",
+      "position_x": 3.00,
+      "position_y": 0.00,
+      "position_z": 0.00,
+      "rotation_y": 0.00
     }
   ]
 }

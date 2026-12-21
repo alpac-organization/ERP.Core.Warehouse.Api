@@ -7,10 +7,10 @@ API del dominio de **Bodegas (Warehouse)** dentro del ERP Core. Expone los endpo
 - **.NET** (ASP.NET Core Web API)
 - **Swagger / OpenAPI** para documentación interactiva
 - Arquitectura por capas:
-  - `Domain` — acceso a datos, servicios externos, configuración
-  - `Application` — casos de uso / lógica de aplicación
-  - `Infrastructure` — acceso a datos, servicios externos, configuración
-  - `ERP.Core.Warehouse.Api` - capa de presentación, acceso a controladores y manejo de documentación
+  - `Domain` — entidades y modelo de negocio
+  - `Application` — casos de uso, DTOs, lógica de aplicación
+  - `Infrastructure` — repositorios, servicios externos, configuración
+  - `ERP.Core.Warehouse.Api` — capa de presentación, controladores y documentación
 
 ## 📋 Requisitos previos
 
@@ -25,7 +25,17 @@ El proyecto busca un archivo `.env` en la raíz del repo (dos niveles arriba del
 
 Crea un archivo `.env` con al menos estas variables (ajustá según tu configuración real):
 
-> ⚠️ Completa esta sección con las variables reales que consume tu `IConfiguration` en `AddInfrastructureServices` y en los middlewares de Auth/ApiKey.
+Variables mínimas (cargadas desde `.env` y/o `appsettings.json`):
+
+- `ConnectionStrings__ErpConnectionDatabase` — cadena de conexión a la base de datos.
+- `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience` — configuración de tokens JWT.
+- `Authentication__ApiKey` — API key global de la API.
+- `Cors__AllowedOrigins__*` — orígenes permitidos para CORS.
+- `S3Storage__*` — configuración de almacenamiento S3 (imágenes/evidencias).
+- `Firebase__*`, `AwsSns__*` — notificaciones push.
+- `EmailSettings__*` — envío de correos (alertas de stock bajo, rechazos).
+- `ScalesConfiguration__ScaleBaseUrl` — URL de la báscula.
+- `BCNExchangeRate__*` — tasa de cambio oficial.
 
 ### CORS
 
@@ -38,10 +48,10 @@ Los orígenes permitidos se leen desde la sección `Cors:AllowedOrigins` de la c
 dotnet restore
 
 # Correr en modo desarrollo
-dotnet run --project ERP.Core.Warehouse.Api
+dotnet run --project src/ERP.Core.Warehouse.Api
 
 # O con hot reload
-dotnet watch run --project ERP.Core.Warehouse.Api
+dotnet watch run --project src/ERP.Core.Warehouse.Api
 ```
 
 La API quedará disponible en `https://localhost:7217` (ver `launchSettings.json` o `.env` para el puerto configurado).
@@ -60,9 +70,11 @@ https://localhost:7217/swagger/docs
 
 La API utiliza los siguientes middlewares, en este orden:
 
-1. `ExceptionMiddleware` — captura y formatea errores no controlados
-2. `ApiKeyMiddleware` — valida la API key en las cabeceras del request
-3. `AuthMiddleware` — valida autenticación/autorización del usuario
+1. `RequestLoggingMiddleware` — logging de requests
+2. `UseCors` — política de CORS
+3. `ExceptionMiddleware` — captura y formatea errores no controlados
+4. `ApiKeyMiddleware` — valida la API key en las cabeceras del request
+5. `SecureCookieAuthMiddleware` — valida autenticación del usuario
 
 Asegurate de incluir los headers correspondientes en tus requests:
 
@@ -75,10 +87,11 @@ Authorization: Bearer <tu_token>
 
 ```
 ERP.Core.Warehouse.Api/
-├── Domain /               # Capa de dominio, entidades y modelo de negocio
-├── Application/           # Casos de uso, DTOs, lógica de negocio
-├── Infrastructure/        # Repositorios, servicios externos, configuración
-├── ERP.Core.Warehouse.Api # Controladores y documentación
+├── src/
+│   ├── Domain/            # Entidades y modelo de negocio
+│   ├── Application/       # Casos de uso, DTOs, lógica de negocio
+│   ├── Infrastructure/    # Repositorios, servicios externos, configuración
+│   └── ERP.Core.Warehouse.Api/  # Controladores y documentación
 ```
 
 ## 🧪 Testing
