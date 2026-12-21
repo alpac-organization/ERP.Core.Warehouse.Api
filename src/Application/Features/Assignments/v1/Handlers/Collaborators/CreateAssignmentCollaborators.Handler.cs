@@ -1,12 +1,14 @@
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
-using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
+using ERP.Core.Database.Domain.Enums;
+
 using ERP.Core.Warehouse.Api.Application.Commons.Bases;
+using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Collaborators;
@@ -53,6 +55,30 @@ public class CreateAssignmentCollaboratorsHandler(IUnitOfWork unitOfWork, IError
             return _errorManager.ThrowBadRequest<Unit>(
                 $"Uno o más colaboradores ya fueron asignados a esta asignacion operativa",
                 "ERP:COLLABORATOR_ALREADY_ASSIGNED");
+
+        // Validación: solo un operador de montacargas por asignación.
+        if (request.Role == AssignmentCollaboratorsRoles.ForkliftOperator)
+        {
+            if (collaboratorIds.Count > 1)
+            {
+                return _errorManager.ThrowBadRequest<Unit>(
+                    "Solo se permite un operador de montacargas por asignación.",
+                    "ERP:FORKLIFT_OPERATOR_SINGLE_ALLOWED");
+            }
+
+            var existingForkliftCount = await _unitOfWork.AssignmentCollaborators.Entities
+                .AsNoTracking()
+                .CountAsync(ac => ac.AssignmentOperationalId == request.AssignmentOperationalId
+                    && ac.Role == AssignmentCollaboratorsRoles.ForkliftOperator
+                    && ac.IsActive && ac.DeletedAt == null, cancellationToken);
+
+            if (existingForkliftCount > 0)
+            {
+                return _errorManager.ThrowBadRequest<Unit>(
+                    "Ya existe un operador de montacargas asignado a esta asignación.",
+                    "ERP:FORKLIFT_OPERATOR_ALREADY_ASSIGNED");
+            }
+        }
 
         var entities = request.ToAssignmentCollaboratorsEntities(assignmentOperational!.OperationalOrderId);
 

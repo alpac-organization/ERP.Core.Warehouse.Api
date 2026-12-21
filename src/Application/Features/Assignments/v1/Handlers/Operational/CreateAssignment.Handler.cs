@@ -23,11 +23,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
                 return access.ErrorResponse!;
             }
 
-            if (access.Role?.RoleType == RoleType.Supervisor)
-            {
-                return _errorManager.ThrowUnauthorized<Unit>("No tienes acceso a realizar esta acción", "ERP:INVALID_ACCESS");
-            }
-
             var operationalOrder = await _unitOfWork.OperationalOrders.Entities
                 .Include(operation => operation.Consignees)
                 .Where(operation => operation.Id == request.OperationalOrderId
@@ -72,6 +67,14 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
 
             if (request.HasAssignedCollaborators)
             {
+                var forkliftCount = request.AssignedCollaborators.Count(c => c.Role == AssignmentCollaboratorsRoles.ForkliftOperator);
+                if (forkliftCount > 1)
+                {
+                    return _errorManager.ThrowBadRequest<Unit>(
+                        "Solo se permite un operador de montacargas por asignación.",
+                        "ERP:FORKLIFT_OPERATOR_SINGLE_ALLOWED");
+                }
+
                 assignmentOperationalEntity.HasCollaboratorsAssigned = true;
 
                 //Insert de colaboradores y destipulaciones de roles
