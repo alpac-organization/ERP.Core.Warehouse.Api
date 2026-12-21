@@ -1,17 +1,15 @@
 using MediatR;
-using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 
-using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Database.Domain.Entities.Operations;
 using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Operational;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers;
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Operational;
 
 public class CreateAssignmentHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager) : BaseValidatorHandler<CreateAssignmentCommand, Unit>(_unitOfWork, _errorManager)
 {
@@ -60,59 +58,35 @@ public class CreateAssignmentHandler(IUnitOfWork _unitOfWork, IErrorManager _err
                 "ERP:ASSIGNMENT_CONSIGNEE_REQUIRED");
         }
 
-        var assignmentOperationalEntity = new AssignmentOperational
-        {
-            Id = Guid.NewGuid(),
-            IsActive = true,
-            Status = AssignmentOperationalStatus.None,
-            Observations = request.Observations,
-            OperationalOrderId = request.OperationalOrderId,
-            OperationalOrderConsigneeId = consigneeId,
-            HasCollaboratorsAssigned = request.HasAssignedCollaborators,
-            HasEquipmentAssigned = request.HasAssignedMachinery,
-            AdditionalData = "{}"
-        };
+        var assignmentOperationalEntity = request.ToAssignmentOperationalEntity(consigneeId!);
 
         await _unitOfWork.AssignmentOperationals.RegisterAssignmentOperational(assignmentOperationalEntity);
 
-        // Crear la línea de mercadería (AssignmentMerchandise) vinculada al cliente
-        var merchandiseEntity = new AssignmentMerchandise
+        foreach (var m in request.Merchandises)
         {
-            Id = Guid.NewGuid(),
-            IsActive = true,
-            AssignmentOperationalId = assignmentOperationalEntity.Id,
-            MerchandiseId = request.MerchandiseId,
-            MerchandisePresentationId = request.MerchandisePresentationId,
-            WarehouseId = request.WarehouseId,
-            MerchandiseDescription = request.MerchandiseDescription,
-            Quantity = request.MerchandiseQuantity,
-            Weight = request.MerchandiseWeight,
-            PackageCount = request.MerchandisePackageCount,
-            Status = AssignmentOperationalStatus.None,
-            AdditionalData = "{}",
-            EquipmentId = request.AssignedMachineries.FirstOrDefault()?.MachineryId,
-            HasOutsourcedCrew = request.HasOutsourcedCrew ?? false,
-            HasOutsourcedMachinery = request.HasOutsourcedMachinery ?? false
-        };
+            var merchandiseEntity = m.ToAssignmentMerchandiseEntity(assignmentOperationalEntity.Id);
 
-        await _unitOfWork.AssignmentMerchandises.RegisterAssignmentMerchandise(merchandiseEntity);
-        assignmentOperationalEntity.AssignmentMerchandises.Add(merchandiseEntity);
+            await _unitOfWork.AssignmentMerchandises.RegisterAssignmentMerchandise(merchandiseEntity);
+            assignmentOperationalEntity.AssignmentMerchandises.Add(merchandiseEntity);
 
-        if (request.HasAssignedCollaborators)
-        {
-            foreach (var collaborator in request.AssignedCollaborators)
+            if (m.AssignedCollaborators.Count > 0)
             {
-                var assignmentCollaborator = new AssignmentCollaborators
+                assignmentOperationalEntity.HasCollaboratorsAssigned = true;
+
+                foreach (var collaborator in m.AssignedCollaborators)
                 {
-                    Id = Guid.NewGuid(),
-                    IsActive = true,
-                    Role = collaborator.Role,
-                    CreatedByUserId = access.Profile.UserId,
-                    CollaboratorId = collaborator.CollaboratorId,
-                    AssignmentMerchandiseId = merchandiseEntity.Id
-                };
-                await _unitOfWork.AssignmentCollaborators.AssignCollaborator(assignmentCollaborator);
-                merchandiseEntity.Collaborators.Add(assignmentCollaborator);
+                    var assignmentCollaborator = new AssignmentCollaborators
+                    {
+                        Id = Guid.NewGuid(),
+                        IsActive = true,
+                        Role = collaborator.Role,
+                        CreatedByUserId = access.Profile.UserId,
+                        CollaboratorId = collaborator.CollaboratorId,
+                        AssignmentMerchandiseId = merchandiseEntity.Id
+                    };
+                    await _unitOfWork.AssignmentCollaborators.AssignCollaborator(assignmentCollaborator);
+                    merchandiseEntity.Collaborators.Add(assignmentCollaborator);
+                }
             }
         }
 

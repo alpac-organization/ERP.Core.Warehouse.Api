@@ -11,6 +11,7 @@ using ERP.Core.Database.Domain.Entities.Warehouse;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
+using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
 using ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Commands;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handlers
@@ -508,16 +509,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
 
                 if (clientAssignment is null)
                 {
-                    clientAssignment = new AssignmentOperational
-                    {
-                        Id = Guid.NewGuid(),
-                        IsActive = true,
-                        OperationalOrderId = operationalOrder.Id,
-                        OperationalOrderConsigneeId = consignee?.Id,
-                        Observations = null,
-                        AdditionalData = "{}",
-                        Status = AssignmentOperationalStatus.Pending
-                    };
+                    clientAssignment = AssignmentMapper.ToAssignmentOperationalEntity(operationalOrder, consignee);
                     await _unitOfWork.AssignmentOperationals.RegisterAssignmentOperational(clientAssignment);
                     operationalOrder.AssignmentOperationals.Add(clientAssignment);
                 }
@@ -549,21 +541,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
                     continue;
                 }
 
-                var newMerch = new AssignmentMerchandise
-                {
-                    Id = Guid.NewGuid(),
-                    IsActive = true,
-                    AssignmentOperationalId = clientAssignment.Id,
-                    MerchandiseId = item.MerchandiseId,
-                    MerchandisePresentationId = item.MerchandisePresentationId,
-                    MerchandiseDescription = item.MerchandiseDescription?.Trim(),
-                    Quantity = item.Quantity,
-                    Weight = item.Weight,
-                    PackageCount = item.PackageCount,
-                    Status = AssignmentOperationalStatus.Pending,
-                    WarehouseId = null,
-                    AdditionalData = "{}"
-                };
+                var newMerch = item.ToAssignmentMerchandiseEntity(clientAssignment.Id);
 
                 await _unitOfWork.AssignmentMerchandises.RegisterAssignmentMerchandise(newMerch);
                 clientAssignment.AssignmentMerchandises.Add(newMerch);

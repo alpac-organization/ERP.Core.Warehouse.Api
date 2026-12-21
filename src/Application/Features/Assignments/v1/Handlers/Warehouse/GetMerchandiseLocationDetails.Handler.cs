@@ -6,8 +6,8 @@ using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Warehouse;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Warehouse
 {

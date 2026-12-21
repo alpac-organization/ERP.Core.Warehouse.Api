@@ -1,20 +1,20 @@
 using AutoMapper;
-using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
 
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 using ERP.Core.Database.Domain.Entities.Operations;
-using ERP.Core.Database.Domain.Enums;
 
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Warehouse;
 using ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Dtos;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers;
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Warehouse;
 
 public class GetPositionDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IMapper _mapper)
     : BaseValidatorHandler<GetPositionDetailQuery, PositionDetailDto>(_unitOfWork, _errorManager)

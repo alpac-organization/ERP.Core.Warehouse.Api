@@ -3,23 +3,32 @@ using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Database.Domain.Entities.Operations;
 
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
 
-using Commands = ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
+using Commands = ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Operational;
+using WarehouseCommands = ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Warehouse;
+using OperationalCommands = ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Commands;
 
 namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 {
     public class AssignmentProfile : Profile
     {
+        private static string? GetFirstMerchandiseName(AssignmentOperational src)
+        {
+            var m = src.AssignmentMerchandises.FirstOrDefault()?.Merchandise;
+            return m?.Name;
+        }
+
         public AssignmentProfile()
         {
-            CreateMap<AssignmentOperational, AssignmentOperationalDto>()
+            _ = CreateMap<AssignmentOperational, AssignmentOperationalDto>()
                 .ForMember(dest => dest.AssignmentId, opt => opt.MapFrom(src => src.Id))
                 .ForMember(dest => dest.IsAlerted, opt => opt.MapFrom(src => src.OperationalOrder.IsAlerted))
                 .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder.PoCode))
                 .ForMember(dest => dest.ReceptionCode, opt => opt.MapFrom(src => src.OperationalOrder.Reception.ReceptionCode))
                 .ForMember(dest => dest.OperationalOrderConsigneeId, opt => opt.MapFrom(src => src.OperationalOrderConsigneeId))
-                .ForMember(dest => dest.MerchandiseName, opt => opt.MapFrom(src => src.AssignmentMerchandises.FirstOrDefault() != null && src.AssignmentMerchandises.First().Merchandise != null ? src.AssignmentMerchandises.First().Merchandise.Name : null));
+                .ForMember(dest => dest.MerchandiseName, opt => opt.MapFrom(src => GetFirstMerchandiseName(src)));
 
             CreateMap<AssignmentOperational, AssignmentOperationalDetailsDto>()
                 .ForPath(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.AssignmentMerchandises.FirstOrDefault() != null ? src.AssignmentMerchandises.First().Warehouse : null))
@@ -44,46 +53,93 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 
 
 
-            // get de asignamiento de colaboradores
-            CreateMap<AssignmentCollaborators, GetAssignmentCollaboratorsDto>()
-                .ForMember(dest => dest.AssignmentCollaboratorId, opt => opt.MapFrom(src => src.Id))
-                .ForPath(dest => dest.CollaboratorInformation.CollaboratorName, opt => opt.MapFrom(src => string.Join(" ",
-                    new[]
-                    {
-                        src.Collaborator.FirstName,
-                        src.Collaborator.SecondName,
-                        src.Collaborator.FirstLastname,
-                        src.Collaborator.SecondLastname
-                    }.Where(part => !string.IsNullOrWhiteSpace(part)))))
-                .ForMember(dest => dest.CreatedByUserName, opt => opt.MapFrom(src => src.User.UserName))
-                .ForPath(dest => dest.CollaboratorInformation.WorkAreaName, opt => opt.MapFrom(src => src.Collaborator.WorkingInformation.Area.WorkAreaName))
-                .ForPath(dest => dest.CollaboratorInformation.JobPositionName, opt => opt.MapFrom(src => src.Collaborator.WorkingInformation.JobPosition.JobPositionName));
+            // get de asignamiento de colaboradores (DTO eliminado)
         }
     }
 
     public static class AssignmentMapper
     {
-        #region Assign Colaboradores
-        public static List<AssignmentCollaborators> ToAssignmentCollaboratorsEntities(
-            this Commands.CreateAssignmentCollaboratorsCommand command,
-            Guid operationalOrderId)
+        #region POST Asignación operativa (cliente + mercadería)
+
+        public static AssignmentOperational ToAssignmentOperationalEntity(this Commands.CreateAssignmentCommand command, Guid? consigneeId)
         {
-            return [.. command.Collaborators
-                .Distinct()
-                .Select(collaboratorId => new AssignmentCollaborators
-                {
-                    Id = Guid.NewGuid(),
-                    IsActive = true,
-                    CreatedByUserId = command.UserId,
-                    CollaboratorId = collaboratorId,
-                    Role = command.Role,
-                    AssignmentMerchandiseId = command.AssignmentOperationalId
-                })];
+            return new()
+            {
+                Id = Guid.NewGuid(),
+                IsActive = true,
+                Status = AssignmentOperationalStatus.None,
+                Observations = command.Observations,
+                OperationalOrderId = command.OperationalOrderId,
+                OperationalOrderConsigneeId = consigneeId,
+                HasCollaboratorsAssigned = command.HasAssignedCollaborators,
+                HasEquipmentAssigned = command.Merchandises.Any(m => m.EquipmentId.HasValue),
+                AdditionalData = "{}"
+            };
         }
+
+        public static AssignmentMerchandise ToAssignmentMerchandiseEntity(this Commands.AssignedMerchandise command, Guid assignmentOperationalId)
+        {
+            return new()
+            {
+                Id = Guid.NewGuid(),
+                IsActive = true,
+                AssignmentOperationalId = assignmentOperationalId,
+                MerchandiseId = command.MerchandiseId,
+                MerchandisePresentationId = command.MerchandisePresentationId,
+                WarehouseId = command.WarehouseId,
+                MerchandiseDescription = command.MerchandiseDescription,
+                Quantity = command.MerchandiseQuantity,
+                Weight = command.MerchandiseWeight,
+                PackageCount = command.MerchandisePackageCount,
+                Status = AssignmentOperationalStatus.None,
+                AdditionalData = "{}",
+                EquipmentId = command.EquipmentId,
+                HasOutsourcedCrew = command.HasOutsourcedCrew,
+                HasOutsourcedMachinery = command.HasOutsourcedMachinery
+            };
+        }
+
+        #endregion
+
+        #region OP → Asignación (cliente + mercadería)
+
+        public static AssignmentOperational ToAssignmentOperationalEntity(OperationalOrder operationalOrder, OperationalOrderConsignee? consignee)
+        {
+            return new()
+            {
+                Id = Guid.NewGuid(),
+                IsActive = true,
+                Status = AssignmentOperationalStatus.Pending,
+                Observations = operationalOrder.Description,
+                OperationalOrderId = operationalOrder.Id,
+                OperationalOrderConsigneeId = consignee?.Id,
+                AdditionalData = "{}"
+            };
+        }
+
+        public static AssignmentMerchandise ToAssignmentMerchandiseEntity(this OperationalCommands.MerchandiseCreate item, Guid assignmentOperationalId)
+        {
+            return new()
+            {
+                Id = Guid.NewGuid(),
+                IsActive = true,
+                AssignmentOperationalId = assignmentOperationalId,
+                MerchandiseId = item.MerchandiseId,
+                MerchandisePresentationId = item.MerchandisePresentationId,
+                MerchandiseDescription = item.MerchandiseDescription?.Trim(),
+                Quantity = item.Quantity,
+                Weight = item.Weight,
+                PackageCount = item.PackageCount,
+                Status = AssignmentOperationalStatus.Pending,
+                WarehouseId = null,
+                AdditionalData = "{}"
+            };
+        }
+
         #endregion
 
         #region POST Asignar posiciones
-        public static List<Guid> GetAllPositionIds(this Commands.AssignMerchandiseDesignatedLocationCommand command)
+        public static List<Guid> GetAllPositionIds(this WarehouseCommands.AssignMerchandiseDesignatedLocationCommand command)
         {
             return [.. command.Sections
                 .SelectMany(s => s.Tramos.Concat(s.Racks))

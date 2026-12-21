@@ -5,8 +5,8 @@ using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Operational;
 
 using ERP.Core.Application.Commons.Interfaces;
 
