@@ -29,10 +29,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
             }
 
             var assignment = await _unitOfWork.AssignmentOperationals.Entities
-                .Include(ao => ao.Merchandise)
-                .Include(ao => ao.AssignmentCollaborators)
-                    .ThenInclude(c => c.Collaborator)
-                .Include(ao => ao.Warehouse)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.Merchandise)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.Warehouse)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.Collaborators)
+                        .ThenInclude(c => c.Collaborator)
                 .Include(ao => ao.OperationalOrder)
                 .Include(ao => ao.OperationalOrderConsignee)
                     .ThenInclude(c => c!.Customer)

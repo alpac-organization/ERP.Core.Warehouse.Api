@@ -35,13 +35,19 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Wa
                     && a.OperationalOrderId == request.OperationalOrderId
                     && a.IsActive
                     && a.DeletedAt == null)
+                .Include(a => a.AssignmentMerchandises)
                 .FirstOrDefaultAsync(ct);
 
             if (assignment is null)
                 return _errorManager.ThrowNotFound<AssignMerchandiseDesignatedLocationDto>(
                     "No se encontró la asignación solicitada.", "ERP:ASSIGNMENT_NOT_FOUND");
 
-            if (assignment.Status != AssignmentOperationalStatus.InProgress)
+            var merchandise = assignment.AssignmentMerchandises.FirstOrDefault();
+            if (merchandise is null)
+                return _errorManager.ThrowNotFound<AssignMerchandiseDesignatedLocationDto>(
+                    "No se encontró la mercadería de la asignación.", "ERP:ASSIGNMENT_MERCHANDISE_NOT_FOUND");
+
+            if (merchandise.Status != AssignmentOperationalStatus.InProgress)
                 return _errorManager.ThrowBadRequest<AssignMerchandiseDesignatedLocationDto>(
                     "La asignación no está en proceso.", "ERP:ASSIGNMENT_NOT_IN_PROGRESS");
 
@@ -95,7 +101,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Wa
                 {
                     var section = sections.FirstOrDefault(s => s.Id == requestedSection.SectionId)!;
 
-                    if (assignment.WarehouseId.HasValue && section.WarehouseId != assignment.WarehouseId.Value)
+                    if (merchandise.WarehouseId.HasValue && section.WarehouseId != merchandise.WarehouseId.Value)
                         return _errorManager.ThrowBadRequest<AssignMerchandiseDesignatedLocationDto>(
                             "Una o más secciones no pertenecen al almacén de la asignación.", "ERP:POSITION_SECTION_MISMATCH");
 
@@ -195,16 +201,16 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Wa
 
             if (request.MerchandiseType.HasValue || request.Pallets is not null)
             {
-                var data = DeserializeAdditionalData(assignment.AdditionalData);
+                var data = DeserializeAdditionalData(merchandise.AdditionalData);
 
                 if (request.MerchandiseType.HasValue)
                 {
-                    assignment.MerchandiseType = request.MerchandiseType.Value;
+                    merchandise.MerchandiseType = request.MerchandiseType.Value;
                 }
 
                 if (request.Pallets is not null)
                 {
-                    if (assignment.MerchandiseType == UnloadingMerchandiseType.Bulk)
+                    if (merchandise.MerchandiseType == UnloadingMerchandiseType.Bulk)
                     {
                         var invalidBulk = request.Pallets.FirstOrDefault(p => p.BulksPerPallet is not > 0);
                         if (invalidBulk is not null)
@@ -225,7 +231,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Wa
                     })];
                 }
 
-                if (assignment.MerchandiseType == UnloadingMerchandiseType.Armed)
+                if (merchandise.MerchandiseType == UnloadingMerchandiseType.Armed)
                 {
                     foreach (var pallet in data.PositionatingInformation)
                     {
@@ -233,18 +239,17 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Wa
                     }
                 }
 
-                if (!IsValidPositionatingInformation(data.PositionatingInformation, assignment.MerchandiseType!.Value))
+                if (!IsValidPositionatingInformation(data.PositionatingInformation, merchandise.MerchandiseType!.Value))
                 {
                     return _errorManager.ThrowBadRequest<AssignMerchandiseDesignatedLocationDto>(
                         "La información de polines no es coherente con el tipo de mercadería.",
                         "ERP:INVALID_POSITIONATING_INFORMATION");
                 }
 
-                assignment.HasPositionatingInformation = data.PositionatingInformation.Count > 0;
-                assignment.AdditionalData = JsonSerializer.Serialize(data, SnakeCaseOptions);
+                merchandise.AdditionalData = JsonSerializer.Serialize(data, SnakeCaseOptions);
             }
 
-            await _unitOfWork.AssignmentOperationals.UpdateAsync(assignment);
+            await _unitOfWork.AssignmentMerchandises.UpdateAsync(merchandise);
             await _unitOfWork.SaveChangesAsync(ct);
 
             return new AssignMerchandiseDesignatedLocationDto

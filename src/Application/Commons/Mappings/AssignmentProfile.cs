@@ -19,10 +19,10 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder.PoCode))
                 .ForMember(dest => dest.ReceptionCode, opt => opt.MapFrom(src => src.OperationalOrder.Reception.ReceptionCode))
                 .ForMember(dest => dest.OperationalOrderConsigneeId, opt => opt.MapFrom(src => src.OperationalOrderConsigneeId))
-                .ForMember(dest => dest.MerchandiseName, opt => opt.MapFrom(src => src.Merchandise != null ? src.Merchandise.Name : null));
+                .ForMember(dest => dest.MerchandiseName, opt => opt.MapFrom(src => src.AssignmentMerchandises.FirstOrDefault() != null && src.AssignmentMerchandises.First().Merchandise != null ? src.AssignmentMerchandises.First().Merchandise.Name : null));
 
             CreateMap<AssignmentOperational, AssignmentOperationalDetailsDto>()
-                .ForPath(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.Warehouse))
+                .ForPath(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.AssignmentMerchandises.FirstOrDefault() != null ? src.AssignmentMerchandises.First().Warehouse : null))
                 .ForMember(dest => dest.ConsigneeCustomerId, opt => opt.MapFrom(src =>
                     src.OperationalOrderConsignee == null ? (Guid?)null : src.OperationalOrderConsignee.CustomerId))
                 .ForMember(dest => dest.ConsigneeCustomerName, opt => opt.MapFrom(src =>
@@ -37,9 +37,9 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForPath(dest => dest.RackPositionInformation, opt => opt.MapFrom(src => src.RackPosition));
 
             CreateMap<AssignmentOperational, MerchandiseLocationDetailsDto>()
-                .ForMember(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.Warehouse))
+                .ForMember(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.AssignmentMerchandises.FirstOrDefault() != null ? src.AssignmentMerchandises.First().Warehouse : null))
                 .ForMember(dest => dest.OperationalOrderInformation, opt => opt.MapFrom(src => src.OperationalOrder))
-                .ForPath(dest => dest.AssignmentStockPlacementsInformation, opt => opt.MapFrom(src => src.AssignmentStockPlacements))
+                .ForPath(dest => dest.AssignmentStockPlacementsInformation, opt => opt.MapFrom(src => src.AssignmentMerchandises.FirstOrDefault() != null ? src.AssignmentMerchandises.First().StockPlacements : new List<AssignmentStockPlacements>()))
                 ;
 
 
@@ -63,47 +63,6 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 
     public static class AssignmentMapper
     {
-        #region POST Asignación operativa
-        public static AssignmentOperational ToAssignmentOperationalEntity(this Commands.CreateAssignmentCommand command)
-        {
-            return new()
-            {
-                Id = Guid.NewGuid(),
-                IsActive = true,
-                Status = AssignmentOperationalStatus.None,
-                Observations = command.Observations,
-                MerchandiseId = command.MerchandiseId,
-                MerchandisePresentationId = command.MerchandisePresentationId,
-                WarehouseId = command.WarehouseId,
-                DestinationType = command.DestinationType ?? DestinationType.Warehouse,
-                MerchandiseDescription = command.MerchandiseDescription,
-                MerchandiseQuantity = command.MerchandiseQuantity,
-                MerchandiseWeight = command.MerchandiseWeight,
-                MerchandisePackageCount = command.MerchandisePackageCount,
-                OperationalOrderId = command.OperationalOrderId,
-                // Consignatario de la DUCA que será dueño de esta mercancía/asignación.
-                OperationalOrderConsigneeId = command.OperationalOrderConsigneeId,
-                HasOutsourcedCrew = command.HasOutsourcedCrew ?? false,
-                HasOutsourcedMachinery = command.HasOutsourcedMachinery ?? false,
-                OutsourcedCrewCount = command.OutsourcedCrewCount,
-                OutsourcedMachinerySupplier = command.OutsourcedMachinerySupplier
-            };
-        }
-        #endregion
-
-        public static AssignmentCollaborators ToAssignmentCollaboratorsEntity(this Commands.AssignedCollaborator command, Guid assignmentOperationalId, Guid createdByUserId)
-        {
-            return new()
-            {
-                Id = Guid.NewGuid(),
-                IsActive = true,
-                Role = command.Role,
-                CreatedByUserId = createdByUserId,
-                CollaboratorId = command.CollaboratorId,
-                AssignmentOperationalId = assignmentOperationalId,
-            };
-        }
-
         #region Assign Colaboradores
         public static List<AssignmentCollaborators> ToAssignmentCollaboratorsEntities(
             this Commands.CreateAssignmentCollaboratorsCommand command,
@@ -118,7 +77,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                     CreatedByUserId = command.UserId,
                     CollaboratorId = collaboratorId,
                     Role = command.Role,
-                    AssignmentOperationalId = command.AssignmentOperationalId
+                    AssignmentMerchandiseId = command.AssignmentOperationalId
                 })];
         }
         #endregion
@@ -135,7 +94,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
         {
             return new()
             {
-                AssignmentId = source.AssignmentId,
+                AssignmentMerchandiseId = source.AssignmentId,
                 CodeType = source.CodeType,
                 ImageUrl = source.Generated.ImageUrl,
                 CodeGenerated = source.Generated.Code
@@ -155,7 +114,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
         {
             return new()
             {
-                AssignmentId = assignmentId,
+                AssignmentMerchandiseId = assignmentId,
                 LotPositionId = position.Id,
                 SectionId = sectionId,
                 PlacedAt = DateTime.UtcNow,
@@ -167,7 +126,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
         {
             return new()
             {
-                AssignmentId = assignmentId,
+                AssignmentMerchandiseId = assignmentId,
                 RackPositionId = position.Id,
                 SectionId = sectionId,
                 PlacedAt = DateTime.UtcNow,

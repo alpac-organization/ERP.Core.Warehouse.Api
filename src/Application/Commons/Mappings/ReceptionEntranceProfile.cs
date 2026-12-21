@@ -85,17 +85,27 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 
         public static AssignmentOperational FromReceptionToAssignmentOperationalEntity(this Commands.CustomsDeclarationInformation command)
         {
-            return new()
+            var assignment = new AssignmentOperational
             {
                 Id = Guid.NewGuid(),
                 IsActive = true,
                 Status = AssignmentOperationalStatus.Pending,
                 Observations = command.Observations,
-                WarehouseId = null,
-                Category = MerchandiseCategory.None,
-                DestinationType = DestinationType.None,
-                MerchandiseDescription = command.ProductDescription,
+                AdditionalData = "{}"
             };
+
+            assignment.AssignmentMerchandises.Add(new AssignmentMerchandise
+            {
+                Id = Guid.NewGuid(),
+                IsActive = true,
+                AssignmentOperationalId = assignment.Id,
+                MerchandiseDescription = command.ProductDescription,
+                Status = AssignmentOperationalStatus.Pending,
+                WarehouseId = null,
+                AdditionalData = "{}"
+            });
+
+            return assignment;
         }
     }
 }

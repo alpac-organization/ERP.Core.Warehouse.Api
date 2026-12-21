@@ -18,10 +18,12 @@ public static class AssignmentOperationalFinder
         => unitOfWork.AssignmentOperationals.Entities
             .Where(a => a.Id == assignmentId && a.OperationalOrderId == operationalOrderId)
             .Where(a => a.IsActive && a.DeletedAt == null)
-            .Include(a => a.AssignmentStockPlacements)
-                .ThenInclude(p => p.LotPosition)
-            .Include(a => a.AssignmentStockPlacements)
-                .ThenInclude(p => p.RackPosition)
+            .Include(a => a.AssignmentMerchandises)
+                .ThenInclude(m => m.StockPlacements)
+                    .ThenInclude(p => p.LotPosition)
+            .Include(a => a.AssignmentMerchandises)
+                .ThenInclude(m => m.StockPlacements)
+                    .ThenInclude(p => p.RackPosition)
             .Include(a => a.OperationalOrder)
             .FirstOrDefaultAsync(ct);
 }

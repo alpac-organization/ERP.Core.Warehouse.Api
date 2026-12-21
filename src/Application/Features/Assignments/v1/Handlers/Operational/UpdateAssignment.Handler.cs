@@ -8,81 +8,71 @@ using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
+using ERP.Core.Database.Domain.Entities.Operations;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Operational
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers;
+
+public class UpdateAssignmentHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager) : BaseValidatorHandler<UpdateAssignmentCommand, Unit>(_unitOfWork, _errorManager)
 {
-    public class UpdateAssignmentHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager) : BaseValidatorHandler<UpdateAssignmentCommand, Unit>(_unitOfWork, _errorManager)
+    public override async Task<Unit> Handle(UpdateAssignmentCommand request, CancellationToken cancellationToken)
     {
-        public override async Task<Unit> Handle(UpdateAssignmentCommand request, CancellationToken cancellationToken)
+        var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, cancellationToken);
+
+        if (!access.IsSuccess)
         {
-            var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, cancellationToken);
-
-            if (!access.IsSuccess)
-            {
-                return access.ErrorResponse!;
-            }
-
-            if (access.Role?.RoleType == RoleType.Supervisor)
-            {
-                return _errorManager.ThrowUnauthorized<Unit>("No tienes acceso a realizar esta acción", "ERP:INVALID_ACCESS");
-            }
-
-            var assignment = await _unitOfWork.AssignmentOperationals.Entities
-                .Where(assignment => assignment.Id == request.AssignmentId)
-                .Where(assignment => assignment.OperationalOrderId == request.OperationalOrderId)
-                .Include(assignment => assignment.OperationalOrder)
-                .FirstOrDefaultAsync(cancellationToken);
-
-
-            if (assignment == null)
-            {
-                return _errorManager.ThrowNotFound<Unit>("La asignación no existe", "ERP:NOT_FOUND_ASSIGNMENT");
-            }
-
-            if (request.WarehouseId.HasValue)
-            {
-                assignment.WarehouseId = request.WarehouseId.Value;
-            }
-
-            assignment.DestinationType = request?.DestinationType ?? assignment.DestinationType;
-
-            if (request?.MerchandiseId is not null)
-                assignment.MerchandiseId = request.MerchandiseId;
-            if (request?.MerchandisePresentationId is not null)
-                assignment.MerchandisePresentationId = request.MerchandisePresentationId;
-            assignment.Observations = request?.Observations ?? assignment.Observations;
-            assignment.MerchandiseDescription = request?.MerchandiseDescription ?? assignment.MerchandiseDescription;
-
-            if (request?.OutsourcedCrewCount is > 0)
-            {
-                assignment.OutsourcedCrewCount = request?.OutsourcedCrewCount;
-                assignment.HasOutsourcedCrew = true;
-            }
-
-            if (!string.IsNullOrWhiteSpace(request?.OutsourcedMachinerySupplier))
-            {
-                assignment.OutsourcedMachinerySupplier = request?.OutsourcedMachinerySupplier;
-                assignment.HasOutsourcedMachinery = true;
-            }
-
-            if (
-                assignment.MerchandiseId is null &&
-                string.IsNullOrEmpty(assignment.MerchandiseDescription)
-            )
-            {
-                assignment.HasMerchandiseDescription = true;
-            }
-
-            if (assignment.OperationalOrder.Status == OperationalOrderStatus.PendingDocument)
-            {
-                assignment.OperationalOrder.Status = OperationalOrderStatus.Assignment;
-                await _unitOfWork.OperationalOrders.UpdateAsync(assignment.OperationalOrder);
-            }
-
-            await _unitOfWork.AssignmentOperationals.UpdateAsync(assignment);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-            return Unit.Value;
+            return access.ErrorResponse!;
         }
+
+        var assignment = await _unitOfWork.AssignmentOperationals.Entities
+            .Include(ao => ao.AssignmentMerchandises)
+            .Where(assignment => assignment.Id == request.AssignmentId)
+            .Where(assignment => assignment.OperationalOrderId == request.OperationalOrderId)
+            .Include(assignment => assignment.OperationalOrder)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (assignment == null)
+        {
+            return _errorManager.ThrowNotFound<Unit>("La asignación no existe", "ERP:NOT_FOUND_ASSIGNMENT");
+        }
+
+        // Tomar la primera línea de mercadería (flujo actual: 1 asignación = 1 mercadería)
+        var merchandise = assignment.AssignmentMerchandises.FirstOrDefault();
+        if (merchandise is null)
+        {
+            merchandise = new AssignmentMerchandise
+            {
+                Id = Guid.NewGuid(),
+                IsActive = true,
+                AssignmentOperationalId = assignment.Id,
+                Status = AssignmentOperationalStatus.None,
+                AdditionalData = "{}"
+            };
+            await _unitOfWork.AssignmentMerchandises.RegisterAssignmentMerchandise(merchandise);
+            assignment.AssignmentMerchandises.Add(merchandise);
+        }
+
+        if (request.WarehouseId.HasValue)
+        {
+            merchandise.WarehouseId = request.WarehouseId.Value;
+        }
+
+        if (request?.MerchandiseId is not null)
+            merchandise.MerchandiseId = request.MerchandiseId;
+        if (request?.MerchandisePresentationId is not null)
+            merchandise.MerchandisePresentationId = request.MerchandisePresentationId;
+        merchandise.Observations = request?.Observations ?? merchandise.Observations;
+        merchandise.MerchandiseDescription = request?.MerchandiseDescription ?? merchandise.MerchandiseDescription;
+
+        if (assignment.OperationalOrder.Status == OperationalOrderStatus.PendingDocument)
+        {
+            assignment.OperationalOrder.Status = OperationalOrderStatus.Assignment;
+            await _unitOfWork.OperationalOrders.UpdateAsync(assignment.OperationalOrder);
+        }
+
+        await _unitOfWork.AssignmentMerchandises.UpdateAsync(merchandise);
+        await _unitOfWork.AssignmentOperationals.UpdateAsync(assignment);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
     }
 }
