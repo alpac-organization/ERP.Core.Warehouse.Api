@@ -20,14 +20,33 @@ namespace ERP.Core.Warehouse.Api.Controllers.Equipment
     [Tags("Catálogo de Equipos")]
     public class EquipmentController(IMediator mediator) : ApiControllerBase
     {
+        [HttpGet("companies/{company_id}/modules/{module_code}/equipment-types")]
+        [ProducesResponseType(typeof(List<EquipmentTypeDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
+        public async Task<List<EquipmentTypeDto>> GetEquipmentTypesAsync(
+            [FromRoute] Guid company_id,
+            [FromRoute] string module_code)
+        {
+            var userIdStr = HttpContext.Items["UserId"] as string;
+
+            return await mediator.Send(new GetEquipmentTypesQuery
+            {
+                CompanyId = company_id,
+                ModuleCode = module_code,
+                UserId = Guid.Parse(userIdStr ?? "")
+            });
+        }
+
         [HttpGet("companies/{company_id}/modules/{module_code}/equipment")]
         [ProducesResponseType(typeof(PagedResponse<EquipmentDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
         public async Task<PagedResponse<EquipmentDto>> GetEquipmentsAsync([FromRoute] Guid company_id, [FromRoute] string module_code,
-            [FromQuery] EquipmentType? type,
+            [FromQuery] Guid? equipment_type_id = null,
             [FromQuery] Guid? branch_id = null,
-            [FromQuery] bool? is_active = true,
+            [FromQuery] EquipmentStatus? status = null,
+            [FromQuery] FuelType? fuel_type = null,
             [FromQuery] int page_number = 1,
             [FromQuery] int page_size = 10
         )
@@ -39,9 +58,10 @@ namespace ERP.Core.Warehouse.Api.Controllers.Equipment
                 CompanyId = company_id,
                 ModuleCode = module_code,
                 UserId = Guid.Parse(userIdStr ?? ""),
-                Type = type,
+                EquipmentTypeId = equipment_type_id,
                 BranchId = branch_id,
-                IsActive = is_active,
+                Status = status,
+                FuelType = fuel_type,
                 PageNumber = page_number,
                 PageSize = page_size
             });

@@ -144,7 +144,8 @@ public class RegisterFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager e
 
         if (equipment is null) return _errorManager.ThrowBadRequest<string>("El equipo no existe.", "ERP:EQUIPMENT_NOT_FOUND");
 
-        if (!equipment.IsActive) return _errorManager.ThrowBadRequest<string>("El equipo está inactivo.", "ERP:EQUIPMENT_INACTIVE");
+        if (equipment.Status is Database.Domain.Enums.EquipmentStatus.OutOfService or Database.Domain.Enums.EquipmentStatus.Retired)
+            return _errorManager.ThrowBadRequest<string>("El equipo está fuera de servicio o retirado.", "ERP:EQUIPMENT_INACTIVE");
 
         if (equipment.BranchId != branchId) return _errorManager.ThrowBadRequest<string>("El equipo no pertenece a la sucursal del usuario.", "ERP:EQUIPMENT_BRANCH_MISMATCH");
 
