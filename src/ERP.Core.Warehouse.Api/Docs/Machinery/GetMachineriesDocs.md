@@ -1,5 +1,7 @@
 # Catálogo de Maquinarias
 
+> ⚠️ **ADVERTENCIA:** Este endpoint NO está expuesto como ruta HTTP en el código actual. No existe un controller que exponga `/api/v1/.../machinery`. Los handlers y validators existen en la capa de aplicación pero no están cableados a un controller. Esta documentación se conserva como referencia, pero el endpoint no es consumible actualmente.
+
 ## Listar Maquinarias
 
 Endpoint para consultar la lista de maquinarias activas de la sucursal del perfil del usuario autenticado.
