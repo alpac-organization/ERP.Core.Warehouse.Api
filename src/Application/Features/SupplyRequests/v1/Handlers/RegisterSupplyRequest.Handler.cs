@@ -48,6 +48,7 @@ public class RegisterSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager
         if (stockError is not null) return stockError;
 
         var assignment = await _unitOfWork.AssignmentOperationals.Entities
+            .Include(a => a.AssignmentMerchandises)
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 a => a.OperationalOrderId == request.OperationalOrderId
@@ -55,7 +56,9 @@ public class RegisterSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager
                 ct
             );
 
-        if (assignment is null || assignment.WarehouseId is null)
+        var warehouseId = assignment?.AssignmentMerchandises.FirstOrDefault()?.WarehouseId;
+
+        if (assignment is null || warehouseId is null)
         {
             return _errorManager.ThrowBadRequest<string>(
                 "La asignación no tiene un almacén válido para esta orden operativa.",
@@ -82,7 +85,7 @@ public class RegisterSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager
 
                 generatedCode = code;
 
-                var entity = request.ToSupplyRequestEntity(access.Profile, code, assignment.WarehouseId.Value);
+                var entity = request.ToSupplyRequestEntity(access.Profile, code, warehouseId.Value);
 
                 await _unitOfWork.SupplyRequests.RegisterSupplyRequest(entity);
 
