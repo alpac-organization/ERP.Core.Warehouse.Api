@@ -12,13 +12,9 @@ public class GetEquipmentsQuery : BaseRequest, IRequest<PagedResponse<EquipmentD
     public string? EquipmentModel { get; set; }
     public string? EquipmentCode { get; set; }
     public EquipmentStatus? Status { get; set; }
-    public EquipmentType? Type { get; set; }
+    public Guid? EquipmentTypeId { get; set; }
     public Guid? BranchId { get; set; }
-    public bool? IsActive { get; set; }
-    public bool? Gasoline { get; set; }
-    public bool? Diesel { get; set; }
-    public bool? Electric { get; set; }
-    public bool? Lpg { get; set; }
+    public FuelType? FuelType { get; set; }
 
     public int PageSize { get; set; }
     public int PageNumber { get; set; }

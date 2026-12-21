@@ -7,17 +7,16 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Equipments.v1.Commands;
 public class EquipmentCommand : BaseRequest, IRequest<Unit>
 {
     public Guid BranchId { get; set; }
+    public Guid EquipmentTypeId { get; set; }
 
     public string Brand { get; set; } = null!;
     public string Code { get; set; } = null!;
-    public string Year { get; set; } = null!;
+    public short Year { get; set; }
     public string Model { get; set; } = null!;
     public string SerialNumber { get; set; } = null!;
+    public string? LicensePlate { get; set; }
     public string? Color { get; set; }
-    public EquipmentType Type { get; set; }
+    public decimal? TankCapacityLiters { get; set; }
 
-    public bool Gasoline { get; set; }
-    public bool Diesel { get; set; }
-    public bool Electric { get; set; }
-    public bool Lpg { get; set; }
+    public List<FuelType> FuelTypes { get; set; } = [];
 }

@@ -27,7 +27,8 @@ public class PatchEquipmentHandler(IUnitOfWork unitOfWork, IErrorManager errorMa
             return _errorManager.ThrowBadRequest<Unit>("No tienes acceso para realizar esta acción", "ERP:INVALID_ACCESS");
 
         var equipment = await _unitOfWork.Equipments.Entities
-            .Where(e => e.Id == request.EquipmentId)
+            .Include(e => e.FuelTypes)
+            .Where(e => e.Id == request.EquipmentId && e.DeletedAt == null)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (equipment is null)
@@ -57,32 +58,36 @@ public class PatchEquipmentHandler(IUnitOfWork unitOfWork, IErrorManager errorMa
                 return _errorManager.ThrowBadRequest<Unit>("La sucursal no pertenece a la compañía.", "ERP:BRANCH_COMPANY_MISMATCH");
         }
 
-        // Unicidad de código
-        if (!string.IsNullOrWhiteSpace(request.Code))
+        // Si se envía un nuevo tipo de equipo, validar existencia y compañía
+        var targetEquipmentTypeId = request.EquipmentTypeId ?? equipment.EquipmentTypeId;
+        var equipmentType = await _unitOfWork.EquipmentTypes.Entities
+            .AsNoTracking()
+            .FirstOrDefaultAsync(et => et.Id == targetEquipmentTypeId && et.DeletedAt == null, cancellationToken);
+
+        if (equipmentType is null)
+            return _errorManager.ThrowBadRequest<Unit>("El tipo de equipo no existe.", "ERP:EQUIPMENT_TYPE_NOT_FOUND");
+
+        if (equipmentType.CompanyId != request.CompanyId)
+            return _errorManager.ThrowBadRequest<Unit>("El tipo de equipo no pertenece a la compañía.", "ERP:EQUIPMENT_TYPE_COMPANY_MISMATCH");
+
+        var resultingPlate = request.LicensePlate is not null
+            ? (string.IsNullOrWhiteSpace(request.LicensePlate) ? null : request.LicensePlate.Trim())
+            : equipment.LicensePlate;
+
+        if (equipmentType.RequiresPlate && string.IsNullOrWhiteSpace(resultingPlate))
+            return _errorManager.ThrowBadRequest<Unit>("Este tipo de equipo requiere número de placa.", "ERP:EQUIPMENT_PLATE_REQUIRED");
+
+        // Unicidad de placa si cambia
+        if (!string.IsNullOrWhiteSpace(resultingPlate))
         {
-            var codeExists = await _unitOfWork.Equipments.Entities
-                .AnyAsync(e => e.Code == request.Code && e.Id != request.EquipmentId, cancellationToken);
-            if (codeExists)
-                return _errorManager.ThrowBadRequest<Unit>("El código del equipo ya existe.", "ERP:EQUIPMENT_CODE_DUPLICATED");
+            var plateExists = await _unitOfWork.Equipments.Entities
+                .AnyAsync(e => e.DeletedAt == null && e.LicensePlate == resultingPlate && e.Id != request.EquipmentId, cancellationToken);
+            if (plateExists)
+                return _errorManager.ThrowBadRequest<Unit>("La placa del equipo ya existe.", "ERP:EQUIPMENT_PLATE_DUPLICATED");
         }
 
-        // Unicidad de número de serie
-        if (!string.IsNullOrWhiteSpace(request.SerialNumber))
-        {
-            var serialExists = await _unitOfWork.Equipments.Entities
-                .AnyAsync(e => e.SerialNumber == request.SerialNumber && e.Id != request.EquipmentId, cancellationToken);
-            if (serialExists)
-                return _errorManager.ThrowBadRequest<Unit>("El número de serie del equipo ya existe.", "ERP:EQUIPMENT_SERIAL_DUPLICATED");
-        }
-
-        // Banderas resultantes: al menos una debe quedar activa
-        var finalGasoline = request.Gasoline ?? equipment.Gasoline;
-        var finalDiesel = request.Diesel ?? equipment.Diesel;
-        var finalElectric = request.Electric ?? equipment.Electric;
-        var finalLpg = request.Lpg ?? equipment.Lpg;
-
-        if (!(finalGasoline || finalDiesel || finalElectric || finalLpg))
-            return _errorManager.ThrowBadRequest<Unit>("Debe quedar al menos una bandera de combustible activa.", "ERP:EQUIPMENT_FUEL_FLAG_REQUIRED");
+        if (request.FuelTypes is not null && request.FuelTypes.Count == 0)
+            return _errorManager.ThrowBadRequest<Unit>("Debe quedar al menos un tipo de combustible activo.", "ERP:EQUIPMENT_FUEL_FLAG_REQUIRED");
 
         EquipmentProfile.ApplyPatch(equipment, request);
 
@@ -96,7 +101,7 @@ public class PatchEquipmentHandler(IUnitOfWork unitOfWork, IErrorManager errorMa
         }
         catch (DbUpdateException)
         {
-            return _errorManager.ThrowBadRequest<Unit>("El código o número de serie del equipo ya existe.", "ERP:EQUIPMENT_DUPLICATED");
+            return _errorManager.ThrowBadRequest<Unit>("No se pudo actualizar el equipo (verifica placa o datos duplicados).", "ERP:EQUIPMENT_DUPLICATED");
         }
 
         return Unit.Value;

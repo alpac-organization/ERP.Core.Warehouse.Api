@@ -10,20 +10,18 @@ public class PatchEquipmentCommand : BaseRequest, IRequest<Unit>
     [JsonIgnore]
     public Guid EquipmentId { get; set; }
 
+    public Guid? BranchId { get; set; }
+    public Guid? EquipmentTypeId { get; set; }
+
     public string? Brand { get; set; }
     public string? Code { get; set; }
-    public string? Year { get; set; }
+    public short? Year { get; set; }
     public string? Model { get; set; }
     public string? SerialNumber { get; set; }
-    public Guid? BranchId { get; set; }
-
+    public string? LicensePlate { get; set; }
     public string? Color { get; set; }
-    public EquipmentStatus? Status { get; set; }
-    public EquipmentType? Type { get; set; }
-    public bool? IsActive { get; set; }
+    public decimal? TankCapacityLiters { get; set; }
 
-    public bool? Gasoline { get; set; }
-    public bool? Diesel { get; set; }
-    public bool? Electric { get; set; }
-    public bool? Lpg { get; set; }
+    public EquipmentStatus? Status { get; set; }
+    public List<FuelType>? FuelTypes { get; set; }
 }

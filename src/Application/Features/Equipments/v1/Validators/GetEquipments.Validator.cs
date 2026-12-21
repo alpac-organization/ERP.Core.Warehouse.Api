@@ -8,9 +8,13 @@ public class GetEquipmentsValidator : BaseRequestValidator<GetEquipmentsQuery>
 {
     public GetEquipmentsValidator()
     {
-        RuleFor(x => x.Type)
+        RuleFor(x => x.Status)
             .IsInEnum()
-            .When(x => x.Type.HasValue).WithMessage("el tipo de equipo no es válido.");
+            .When(x => x.Status.HasValue).WithMessage("El estado del equipo no es válido.");
+
+        RuleFor(x => x.FuelType)
+            .IsInEnum()
+            .When(x => x.FuelType.HasValue).WithMessage("El tipo de combustible no es válido.");
 
         RuleFor(x => x.PageSize)
             .GreaterThan(0).WithMessage("El tamaño de página debe ser mayor a cero.");

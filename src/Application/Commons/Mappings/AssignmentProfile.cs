@@ -19,7 +19,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder.PoCode))
                 .ForMember(dest => dest.ReceptionCode, opt => opt.MapFrom(src => src.OperationalOrder.Reception.ReceptionCode))
                 .ForMember(dest => dest.OperationalOrderConsigneeId, opt => opt.MapFrom(src => src.OperationalOrderConsigneeId))
-                .ForMember(dest => dest.MerchandiseName, opt => opt.MapFrom(src => src.AssignmentMerchandises.FirstOrDefault() != null && src.AssignmentMerchandises.First().Merchandise != null ? src.AssignmentMerchandises.First().Merchandise.Name : null));
+                .ForMember(dest => dest.MerchandiseName, opt => opt.MapFrom(src => src.AssignmentMerchandises.Select(am => am.Merchandise != null ? am.Merchandise.Name : null).FirstOrDefault()));
 
             CreateMap<AssignmentOperational, AssignmentOperationalDetailsDto>()
                 .ForPath(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.AssignmentMerchandises.FirstOrDefault() != null ? src.AssignmentMerchandises.First().Warehouse : null))

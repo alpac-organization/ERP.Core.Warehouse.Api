@@ -28,7 +28,7 @@ public class RegisterEquipmentHandler(IUnitOfWork unitOfWork, IErrorManager erro
         if (validationError.HasValue)
             return validationError.Value;
 
-        var equipment = EquipmentProfile.ToEquipmentEntity(request, request.BranchId);
+        var equipment = EquipmentProfile.ToEquipmentEntity(request, request.BranchId, request.UserId);
 
         try
         {
@@ -37,7 +37,7 @@ public class RegisterEquipmentHandler(IUnitOfWork unitOfWork, IErrorManager erro
         }
         catch (DbUpdateException)
         {
-            return _errorManager.ThrowBadRequest<Unit>("El código o número de serie del equipo ya existe.", "ERP:EQUIPMENT_DUPLICATED");
+            return _errorManager.ThrowBadRequest<Unit>("No se pudo registrar el equipo (verifica placa o datos duplicados).", "ERP:EQUIPMENT_DUPLICATED");
         }
 
         logger.LogInformation("Equipo registrado con éxito✅");
@@ -57,13 +57,27 @@ public class RegisterEquipmentHandler(IUnitOfWork unitOfWork, IErrorManager erro
         if (branch.CompanyId != request.CompanyId)
             return _errorManager.ThrowBadRequest<Unit>("La sucursal no pertenece a la compañía.", "ERP:BRANCH_COMPANY_MISMATCH");
 
-        // Unicidad de código
-        if (await _unitOfWork.Equipments.Entities.AnyAsync(e => e.Code == request.Code, cancellationToken))
-            return _errorManager.ThrowBadRequest<Unit>("El código del equipo ya existe.", "ERP:EQUIPMENT_CODE_DUPLICATED");
+        // Tipo de equipo existe y pertenece a la misma compañía
+        var equipmentType = await _unitOfWork.EquipmentTypes.Entities
+            .AsNoTracking()
+            .FirstOrDefaultAsync(et => et.Id == request.EquipmentTypeId && et.DeletedAt == null, cancellationToken);
 
-        // Unicidad de número de serie
-        if (await _unitOfWork.Equipments.Entities.AnyAsync(e => e.SerialNumber == request.SerialNumber, cancellationToken))
-            return _errorManager.ThrowBadRequest<Unit>("El número de serie del equipo ya existe.", "ERP:EQUIPMENT_SERIAL_DUPLICATED");
+        if (equipmentType is null)
+            return _errorManager.ThrowBadRequest<Unit>("El tipo de equipo no existe.", "ERP:EQUIPMENT_TYPE_NOT_FOUND");
+
+        if (equipmentType.CompanyId != request.CompanyId)
+            return _errorManager.ThrowBadRequest<Unit>("El tipo de equipo no pertenece a la compañía.", "ERP:EQUIPMENT_TYPE_COMPANY_MISMATCH");
+
+        if (equipmentType.RequiresPlate && string.IsNullOrWhiteSpace(request.LicensePlate))
+            return _errorManager.ThrowBadRequest<Unit>("Este tipo de equipo requiere número de placa.", "ERP:EQUIPMENT_PLATE_REQUIRED");
+
+        // Unicidad de placa si se proporciona
+        if (!string.IsNullOrWhiteSpace(request.LicensePlate))
+        {
+            var plate = request.LicensePlate.Trim();
+            if (await _unitOfWork.Equipments.Entities.AnyAsync(e => e.DeletedAt == null && e.LicensePlate == plate, cancellationToken))
+                return _errorManager.ThrowBadRequest<Unit>("La placa del equipo ya existe.", "ERP:EQUIPMENT_PLATE_DUPLICATED");
+        }
 
         return null;
     }
