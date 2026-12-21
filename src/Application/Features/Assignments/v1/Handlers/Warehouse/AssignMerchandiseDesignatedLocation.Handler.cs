@@ -15,7 +15,7 @@ using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Warehouse
 {
     public class AssignMerchandiseDesignatedLocationHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, ICodeGenerator _codeGenerator, IOptions<QrConfig> _qrConfig)
         : BaseValidatorHandler<AssignMerchandiseDesignatedLocationCommand, AssignMerchandiseDesignatedLocationDto>(_unitOfWork, _errorManager)

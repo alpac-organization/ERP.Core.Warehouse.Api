@@ -6,7 +6,7 @@ using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 using ERP.Core.Warehouse.Api.Application.Commons.Bases;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers;
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Collaborators;
 
 public class DeleteAssignmentCollaboratorsHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager) : BaseAssignmentOperationalHandler<DeleteAssignmentCollaboratorsCommand, bool>(_unitOfWork, _errorManager)
 {

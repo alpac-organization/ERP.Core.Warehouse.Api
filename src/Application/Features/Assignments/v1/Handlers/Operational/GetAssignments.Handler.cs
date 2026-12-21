@@ -10,7 +10,7 @@ using ERP.Core.Warehouse.Api.Domain.Entities.Bases;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Operational
 {
     public class GetAssignmentsHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IMapper _mapper) : BaseValidatorHandler<GetAssignmentsQuery, PagedResponse<AssignmentOperationalDto>>(_unitOfWork, _errorManager)
     {

@@ -9,7 +9,7 @@ using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
 using ERP.Core.Warehouse.Api.Application.Commons.Bases;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers;
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Collaborators;
 
 public class CreateAssignmentCollaboratorsHandler(IUnitOfWork unitOfWork, IErrorManager errorManager,
     ILogger<CreateAssignmentCollaboratorsHandler> logger) : BaseAssignmentOperationalHandler<CreateAssignmentCollaboratorsCommand, Unit>(unitOfWork, errorManager)

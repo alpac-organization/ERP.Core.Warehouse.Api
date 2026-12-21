@@ -8,7 +8,7 @@ using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Warehouse
 {
     public class GetMerchandiseLocationDetailsHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IMapper _mapper) : BaseValidatorHandler<GetMerchandiseLocationDetailsQuery, MerchandiseLocationDetailsDto>(_unitOfWork, _errorManager)
     {

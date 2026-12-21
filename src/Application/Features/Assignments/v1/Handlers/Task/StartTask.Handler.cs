@@ -1,11 +1,12 @@
 using MediatR;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Warehouse.Api.Application.Helpers.Assignments;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers;
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task;
 
 public class StartTaskHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager)
     : BaseValidatorHandler<StartTaskCommand, Unit>(_unitOfWork, _errorManager)

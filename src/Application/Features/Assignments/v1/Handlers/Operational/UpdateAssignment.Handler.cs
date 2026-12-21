@@ -9,7 +9,7 @@ using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Operational
 {
     public class UpdateAssignmentHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager) : BaseValidatorHandler<UpdateAssignmentCommand, Unit>(_unitOfWork, _errorManager)
     {

@@ -9,7 +9,7 @@ using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries;
 using ERP.Core.Warehouse.Api.Domain.Entities.Bases;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers;
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Collaborators;
 
 public class GetAssignmentCollaboratorsHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IMapper _mapper)
     : BaseValidatorHandler<GetAssignmentCollaboratorsQuery, PagedResponse<GetAssignmentCollaboratorsDto>>(_unitOfWork, _errorManager)

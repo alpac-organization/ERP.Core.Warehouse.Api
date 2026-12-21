@@ -12,7 +12,7 @@ using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries;
 using ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Dtos;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Warehouse
 {
     public class GetPositionDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IMapper _mapper)
         : BaseValidatorHandler<GetPositionDetailQuery, PositionDetailDto>(_unitOfWork, _errorManager)
