@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Application.Commons.Interfaces;
+
 using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Database.Domain.Entities.Operations;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
@@ -12,8 +13,9 @@ using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Application.Commons.Options;
 using ERP.Core.Warehouse.Api.Application.Commons.Mappings;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Warehouse;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Warehouse
 {
@@ -261,15 +263,15 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Wa
 
         #region JSON adicional
 
-        private static AdditionalDataAssingmentOperational DeserializeAdditionalData(string? additionalDataJson)
+        private static ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational DeserializeAdditionalData(string? additionalDataJson)
         {
             if (string.IsNullOrWhiteSpace(additionalDataJson))
             {
-                return new AdditionalDataAssingmentOperational();
+                return new ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational();
             }
 
-            var data = JsonSerializer.Deserialize<AdditionalDataAssingmentOperational>(additionalDataJson, SnakeCaseOptions)
-                ?? new AdditionalDataAssingmentOperational();
+            var data = JsonSerializer.Deserialize<ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational>(additionalDataJson, SnakeCaseOptions)
+                ?? new ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational();
 
             data.PositionatingInformation ??= [];
 

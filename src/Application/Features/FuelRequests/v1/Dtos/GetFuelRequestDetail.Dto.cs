@@ -1,6 +1,7 @@
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Bases;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.FuelRequests.v1.Dtos;
 

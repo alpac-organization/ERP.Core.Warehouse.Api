@@ -1,14 +1,16 @@
 using MediatR;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Application.Commons.Interfaces;
+
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands;
-using ERP.Core.Warehouse.Api.Application.Helpers.Assignments;
-using System.Text.Json;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Task;
+
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task;
 
 public class FinishTaskHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager)
     : BaseValidatorHandler<FinishTaskCommand, Unit>(_unitOfWork, _errorManager)

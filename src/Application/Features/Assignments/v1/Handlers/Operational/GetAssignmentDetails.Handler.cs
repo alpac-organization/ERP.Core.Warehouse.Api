@@ -5,8 +5,8 @@ using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Operational;
 
 using ERP.Core.Application.Commons.Interfaces;
 
@@ -20,7 +20,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
 
             if (!access.IsSuccess)
             {
-                return _errorManager.ThrowNotFound<AssignmentOperationalDetailsDto>("No se encontró la asignación", "ERP:NOT_FOUND");
+                return access.ErrorResponse!;
             }
 
             if (access.Role?.RoleType == RoleType.Supervisor)
@@ -32,20 +32,54 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
                 .Include(ao => ao.AssignmentMerchandises)
                     .ThenInclude(m => m.Merchandise)
                 .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.MerchandisePresentation)
+                .Include(ao => ao.AssignmentMerchandises)
                     .ThenInclude(m => m.Warehouse)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.Equipment)
+                        .ThenInclude(e => e!.EquipmentType)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.Equipment)
+                        .ThenInclude(e => e!.FuelTypes)
                 .Include(ao => ao.AssignmentMerchandises)
                     .ThenInclude(m => m.Collaborators)
                         .ThenInclude(c => c.Collaborator)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.StockPlacements)
+                        .ThenInclude(sp => sp.Section)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.StockPlacements)
+                        .ThenInclude(sp => sp.LotPosition)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.StockPlacements)
+                        .ThenInclude(sp => sp.RackPosition)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.Codes)
                 .Include(ao => ao.OperationalOrder)
+                    .ThenInclude(po => po.Reception)
                 .Include(ao => ao.OperationalOrderConsignee)
                     .ThenInclude(c => c!.Customer)
                 .AsSplitQuery()
                 .AsNoTracking()
                 .FirstOrDefaultAsync(ao => ao.Id == request.AssignmentId, cancellationToken);
 
-            if (assignment == null)
+            if (assignment == null || !assignment.IsActive || assignment.DeletedAt != null)
             {
                 return _errorManager.ThrowNotFound<AssignmentOperationalDetailsDto>("La asignación no existe", "ERP:NOT_FOUND_ASSIGNMENT");
+            }
+
+            if (assignment.OperationalOrderId != request.OperationalOrderId)
+            {
+        return _errorManager.ThrowBadRequest<AssignmentOperationalDetailsDto>(
+                    "La asignacion operativa no pertenece a la orden operativa indicada",
+                    "ERP:ASSIGNMENT_OPERATIONAL_ORDER_MISMATCH");
+            }
+
+            if (assignment.OperationalOrder.CompanyId != request.CompanyId)
+            {
+                return _errorManager.ThrowForbidden<AssignmentOperationalDetailsDto>(
+                    "No tienes acceso a la asignacion operativa seleccionada",
+                    "ERP:ASSIGNMENT_OPERATIONAL_COMPANY_MISMATCH");
             }
             
             return _mapper.Map<AssignmentOperationalDetailsDto>(assignment);
