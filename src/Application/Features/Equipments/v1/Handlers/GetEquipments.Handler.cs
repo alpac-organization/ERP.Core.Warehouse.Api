@@ -26,8 +26,7 @@ public class GetEquipmentsHandler(IUnitOfWork unitOfWork, IErrorManager errorMan
         var branch = access.Profile.BranchId;
 
         var equipmentQuery = _unitOfWork.Equipments.Entities
-            .Include(e => e.Branch)
-            .Where(e => e.DeletedAt == null)
+            .Where(e => e.DeletedAt == null && e.Branch.CompanyId == request.CompanyId)
             .AsNoTracking();
 
         if (access.Role?.RoleType == RoleType.Administrator)
@@ -48,6 +47,9 @@ public class GetEquipmentsHandler(IUnitOfWork unitOfWork, IErrorManager errorMan
 
         var equipment = await equipmentQuery
             .Include(e => e.Branch)
+            .Include(e => e.EquipmentType)
+            .Include(e => e.FuelTypes)
+            .Include(e => e.CreatedByUser)
             .Include(e => e.User)
             .OrderBy(e => e.CreatedAt)
             .Skip((request.PageNumber - 1) * request.PageSize)
@@ -87,34 +89,14 @@ public class GetEquipmentsHandler(IUnitOfWork unitOfWork, IErrorManager errorMan
             query = query.Where(e => e.Status == request.Status.Value);
         }
 
-        if (request.Type.HasValue)
+        if (request.EquipmentTypeId.HasValue)
         {
-            query = query.Where(e => e.Type == request.Type.Value);
+            query = query.Where(e => e.EquipmentTypeId == request.EquipmentTypeId.Value);
         }
 
-        if (request.IsActive.HasValue)
+        if (request.FuelType.HasValue)
         {
-            query = query.Where(e => e.IsActive == request.IsActive.Value);
-        }
-
-        if (request.Gasoline.HasValue)
-        {
-            query = query.Where(e => e.Gasoline == request.Gasoline.Value);
-        }
-
-        if (request.Diesel.HasValue)
-        {
-            query = query.Where(e => e.Diesel == request.Diesel.Value);
-        }
-
-        if (request.Electric.HasValue)
-        {
-            query = query.Where(e => e.Electric == request.Electric.Value);
-        }
-
-        if (request.Lpg.HasValue)
-        {
-            query = query.Where(e => e.Lpg == request.Lpg.Value);
+            query = query.Where(e => e.FuelTypes.Any(f => f.FuelType == request.FuelType.Value));
         }
 
         return query;
