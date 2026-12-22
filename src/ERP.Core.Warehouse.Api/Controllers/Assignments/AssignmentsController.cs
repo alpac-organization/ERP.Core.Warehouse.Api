@@ -90,6 +90,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
             {
                 CompanyId = company_id,
                 ModuleCode = module_code,
+                OperationalOrderId = operational_order_id,
                 AssignmentId = assignment_id,
                 UserId = Guid.Parse(userIdStr ?? "")
             });

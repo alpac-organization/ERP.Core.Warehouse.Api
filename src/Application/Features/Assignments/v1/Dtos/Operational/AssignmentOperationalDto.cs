@@ -13,6 +13,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operat
         public string? DocumentNumber { get; set; }
         public DocumentType? DocumentType { get; set; }
 
+        public Guid? CustomerId { get; set; }
+        public string? CustomerName { get; set; }
+
         public AssignmentOperationalStatus Status { get; set; }
 
         public int TotalMerchandiseCount { get; set; }

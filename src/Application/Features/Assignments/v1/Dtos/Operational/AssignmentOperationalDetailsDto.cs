@@ -1,4 +1,3 @@
-using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
 
@@ -57,11 +56,18 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operat
     public class AssignmentEquipmentDto
     {
         public Guid EquipmentId { get; set; }
+        public Guid EquipmentTypeId { get; set; }
+        public string? EquipmentTypeCode { get; set; }
+        public string? EquipmentTypeName { get; set; }
         public string? Code { get; set; }
         public string? Brand { get; set; }
         public string? Model { get; set; }
         public string? SerialNumber { get; set; }
-        public EquipmentTypeCatalog? Type { get; set; }
+        public string? LicensePlate { get; set; }
+        public short Year { get; set; }
+        public decimal? TankCapacityLiters { get; set; }
+        public EquipmentStatus Status { get; set; }
+        public List<FuelType> FuelTypes { get; set; } = [];
     }
 
     public class AssignmentCollaboratorDto

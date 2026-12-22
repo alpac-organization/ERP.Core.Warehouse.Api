@@ -20,7 +20,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
 
             if (!access.IsSuccess)
             {
-                return _errorManager.ThrowNotFound<AssignmentOperationalDetailsDto>("No se encontró la asignación", "ERP:NOT_FOUND");
+                return access.ErrorResponse!;
             }
 
             if (access.Role?.RoleType == RoleType.Supervisor)
@@ -37,6 +37,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
                     .ThenInclude(m => m.Warehouse)
                 .Include(ao => ao.AssignmentMerchandises)
                     .ThenInclude(m => m.Equipment)
+                        .ThenInclude(e => e!.EquipmentType)
+                .Include(ao => ao.AssignmentMerchandises)
+                    .ThenInclude(m => m.Equipment)
+                        .ThenInclude(e => e!.FuelTypes)
                 .Include(ao => ao.AssignmentMerchandises)
                     .ThenInclude(m => m.Collaborators)
                         .ThenInclude(c => c.Collaborator)
@@ -59,9 +63,23 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
                 .AsNoTracking()
                 .FirstOrDefaultAsync(ao => ao.Id == request.AssignmentId, cancellationToken);
 
-            if (assignment == null)
+            if (assignment == null || !assignment.IsActive || assignment.DeletedAt != null)
             {
                 return _errorManager.ThrowNotFound<AssignmentOperationalDetailsDto>("La asignación no existe", "ERP:NOT_FOUND_ASSIGNMENT");
+            }
+
+            if (assignment.OperationalOrderId != request.OperationalOrderId)
+            {
+        return _errorManager.ThrowBadRequest<AssignmentOperationalDetailsDto>(
+                    "La asignacion operativa no pertenece a la orden operativa indicada",
+                    "ERP:ASSIGNMENT_OPERATIONAL_ORDER_MISMATCH");
+            }
+
+            if (assignment.OperationalOrder.CompanyId != request.CompanyId)
+            {
+                return _errorManager.ThrowForbidden<AssignmentOperationalDetailsDto>(
+                    "No tienes acceso a la asignacion operativa seleccionada",
+                    "ERP:ASSIGNMENT_OPERATIONAL_COMPANY_MISMATCH");
             }
             
             return _mapper.Map<AssignmentOperationalDetailsDto>(assignment);

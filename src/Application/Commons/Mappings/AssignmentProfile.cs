@@ -3,6 +3,7 @@ using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Database.Domain.Entities.Operations;
 
+using ERP.Core.Warehouse.Api.Application.Helpers.Assignments;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
 
@@ -28,6 +29,11 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder.PoCode))
                 .ForMember(dest => dest.DocumentNumber, opt => opt.MapFrom(src => src.OperationalOrder.DocumentNumber))
                 .ForMember(dest => dest.DocumentType, opt => opt.MapFrom(src => src.OperationalOrder.DocumentType))
+                .ForMember(dest => dest.CustomerId, opt => opt.MapFrom(src => src.OperationalOrderConsignee != null ? (Guid?)src.OperationalOrderConsignee.CustomerId : null))
+                .ForMember(dest => dest.CustomerName, opt => opt.MapFrom(src =>
+                    src.OperationalOrderConsignee != null && src.OperationalOrderConsignee.Customer != null
+                        ? (src.OperationalOrderConsignee.Customer.TradeName ?? src.OperationalOrderConsignee.Customer.LegalName)
+                        : null))
                 .ForMember(dest => dest.TotalMerchandiseCount, opt => opt.MapFrom(src => src.AssignmentMerchandises.Count))
                 .ForMember(dest => dest.MerchandiseWithWarehouseCount, opt => opt.MapFrom(src =>
                     src.AssignmentMerchandises.Count(m => m.WarehouseId.HasValue)))
@@ -75,7 +81,14 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                     Brand = src.Equipment.Brand,
                     Model = src.Equipment.Model,
                     SerialNumber = src.Equipment.SerialNumber,
-                    Type = src.Equipment.EquipmentType
+                    LicensePlate = src.Equipment.LicensePlate,
+                    Year = src.Equipment.Year,
+                    TankCapacityLiters = src.Equipment.TankCapacityLiters,
+                    Status = src.Equipment.Status,
+                    EquipmentTypeId = src.Equipment.EquipmentTypeId,
+                    EquipmentTypeCode = src.Equipment.EquipmentType != null ? src.Equipment.EquipmentType.Code : null,
+                    EquipmentTypeName = src.Equipment.EquipmentType != null ? src.Equipment.EquipmentType.Name : null,
+                    FuelTypes = src.Equipment.FuelTypes != null ? src.Equipment.FuelTypes.Select(f => f.FuelType).ToList() : new List<FuelType>()
                 }))
                 .ForMember(dest => dest.Collaborators, opt => opt.MapFrom(src => src.Collaborators))
                 .ForMember(dest => dest.StockPlacements, opt => opt.MapFrom(src => src.StockPlacements))
@@ -111,24 +124,65 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
     {
         #region POST Asignación operativa (cliente + mercadería)
 
-        public static AssignmentOperational ToAssignmentOperationalEntity(this Commands.CreateAssignmentCommand command, Guid? consigneeId)
+        public static AssignmentOperational ToAssignmentOperationalEntity(
+            this Commands.CreateAssignmentCommand command, Guid? consigneeId, bool isOperationalOrderInfoComplete)
         {
+            var merchandises = command.Merchandises ?? [];
+
             return new()
             {
                 Id = Guid.NewGuid(),
                 IsActive = true,
-                Status = AssignmentOperationalStatus.None,
+                Status = AssignmentCompletenessHelper.ResolveAssignmentStatus(command, isOperationalOrderInfoComplete),
                 Observations = command.Observations,
                 OperationalOrderId = command.OperationalOrderId,
                 OperationalOrderConsigneeId = consigneeId,
-                HasCollaboratorsAssigned = command.HasAssignedCollaborators,
-                HasEquipmentAssigned = command.Merchandises.Any(m => m.EquipmentId.HasValue),
+                HasCollaboratorsAssigned = merchandises.Any(AssignmentCompletenessHelper.HasCollaborators),
+                HasEquipmentAssigned = merchandises.Any(AssignmentCompletenessHelper.HasEquipment),
                 AdditionalData = "{}"
             };
         }
 
-        public static AssignmentMerchandise ToAssignmentMerchandiseEntity(this Commands.AssignedMerchandise command, Guid assignmentOperationalId)
+        public static AssignmentMerchandise ToAssignmentMerchandiseEntity(
+            this Commands.CreateAssignmentMerchandiseCommand command, Guid assignmentOperationalId, bool isOperationalOrderInfoComplete)
         {
+            var hasOutsourcedCrew = command.OutsourcedCrews is { Count: > 0 };
+            var hasOutsourcedMachinery = command.OutsourcedMachineries is { Count: > 0 };
+
+            var outsourcedResources = hasOutsourcedCrew || hasOutsourcedMachinery
+                ? new List<OutsourcedResource>
+                {
+                    new OutsourcedResource
+                    {
+                        OutsourcedCrews = hasOutsourcedCrew
+                            ? command.OutsourcedCrews
+                                .Select(c => new OutsourcedCrew
+                                {
+                                    Name = c.Name,
+                                    IdentificationNumber = c.IdentificationNumber
+                                })
+                                .ToList()
+                            : [],
+                        OutsourcedMachineries = hasOutsourcedMachinery
+                            ? command.OutsourcedMachineries
+                                .Select(m => new OutsourcedMachinery
+                                {
+                                    Type = m.Type,
+                                    Supplier = m.Supplier,
+                                    Chasis = m.Chasis
+                                })
+                                .ToList()
+                            : null
+                    }
+                }
+                : new List<OutsourcedResource>();
+
+            var additionalData = new AdditionalDataAssingmentMerchandise
+            {
+                OutsourcedResource = outsourcedResources,
+                PositionatingInformation = []
+            };
+
             return new()
             {
                 Id = Guid.NewGuid(),
@@ -138,14 +192,16 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 MerchandisePresentationId = command.MerchandisePresentationId,
                 WarehouseId = command.WarehouseId,
                 MerchandiseDescription = command.MerchandiseDescription,
-                Quantity = command.MerchandiseQuantity,
-                Weight = command.MerchandiseWeight,
-                PackageCount = command.MerchandisePackageCount,
-                Status = AssignmentOperationalStatus.None,
-                AdditionalData = "{}",
+                Quantity = command.Quantity,
+                Weight = command.Weight,
+                PackageCount = command.PackageCount,
+                Status = AssignmentCompletenessHelper.ResolveMerchandiseStatus(command, isOperationalOrderInfoComplete),
+                AdditionalData = System.Text.Json.JsonSerializer.Serialize(additionalData, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.SnakeCaseLower }),
                 EquipmentId = command.EquipmentId,
-                HasOutsourcedCrew = command.HasOutsourcedCrew,
-                HasOutsourcedMachinery = command.HasOutsourcedMachinery
+                HasOutsourcedCrew = hasOutsourcedCrew,
+                HasOutsourcedMachinery = hasOutsourcedMachinery,
+                MerchandiseType = command.MerchandiseType,
+                Observations = command.Observations
             };
         }
 

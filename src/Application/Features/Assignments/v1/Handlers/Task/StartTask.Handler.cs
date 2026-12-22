@@ -30,7 +30,7 @@ public class StartTaskHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManag
             return _errorManager.ThrowBadRequest<Unit>("La operación ya está en proceso/ejecución.",
                 "ERP:ASSIGNMENT_IN_PROGRESS");
 
-        if (assignment.Status != AssignmentOperationalStatus.Pending)
+        if (assignment.Status is not (AssignmentOperationalStatus.Pending or AssignmentOperationalStatus.AsignCompleted))
             return _errorManager.ThrowBadRequest<Unit>("La asignación no está pendiente para iniciar la tarea.",
                 "ERP:ASSIGNMENT_NOT_PENDING");
 

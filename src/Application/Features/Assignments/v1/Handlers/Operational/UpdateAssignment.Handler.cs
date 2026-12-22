@@ -8,6 +8,7 @@ using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Database.Domain.Entities.Operations;
+using ERP.Core.Warehouse.Api.Application.Helpers.Assignments;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Operational;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Operational;
@@ -44,7 +45,7 @@ public class UpdateAssignmentHandler(IUnitOfWork _unitOfWork, IErrorManager _err
                 Id = Guid.NewGuid(),
                 IsActive = true,
                 AssignmentOperationalId = assignment.Id,
-                Status = AssignmentOperationalStatus.None,
+                Status = AssignmentOperationalStatus.Pending,
                 AdditionalData = "{}"
             };
             await _unitOfWork.AssignmentMerchandises.RegisterAssignmentMerchandise(merchandise);
@@ -63,11 +64,15 @@ public class UpdateAssignmentHandler(IUnitOfWork _unitOfWork, IErrorManager _err
         merchandise.Observations = request?.Observations ?? merchandise.Observations;
         merchandise.MerchandiseDescription = request?.MerchandiseDescription ?? merchandise.MerchandiseDescription;
 
-        if (assignment.OperationalOrder.Status == OperationalOrderStatus.PendingDocument)
+        var isOperationalOrderInfoComplete = AssignmentCompletenessHelper.IsOperationalOrderInfoComplete(assignment.OperationalOrder);
+
+        if (isOperationalOrderInfoComplete && assignment.OperationalOrder.Status == OperationalOrderStatus.PendingDocument)
         {
             assignment.OperationalOrder.Status = OperationalOrderStatus.Assignment;
             await _unitOfWork.OperationalOrders.UpdateAsync(assignment.OperationalOrder);
         }
+
+        AssignmentCompletenessHelper.RecomputeStatuses(assignment, isOperationalOrderInfoComplete);
 
         await _unitOfWork.AssignmentMerchandises.UpdateAsync(merchandise);
         await _unitOfWork.AssignmentOperationals.UpdateAsync(assignment);

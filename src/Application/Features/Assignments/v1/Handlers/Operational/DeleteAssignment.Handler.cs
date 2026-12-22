@@ -31,29 +31,38 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
                     .ThenInclude(m => m.StockPlacements)
                 .Include(a => a.AssignmentMerchandises)
                     .ThenInclude(m => m.Codes)
-                .Where(a => a.Id == request.AssignmentId)
-                .Where(a => a.OperationalOrderId == request.OperationalOrderId)
-                .FirstOrDefaultAsync(cancellationToken);
+                .FirstOrDefaultAsync(a => a.Id == request.AssignmentId, cancellationToken);
 
-            if (assignment is null)
-            {return _errorManager.ThrowNotFound<Unit>(
-                "La asignación no existe", "ERP:NOT_FOUND_ASSIGNMENT");}
+            if (assignment is null || !assignment.IsActive || assignment.DeletedAt != null)
+            {
+                return _errorManager.ThrowNotFound<Unit>(
+                    "La asignación no existe", "ERP:NOT_FOUND_ASSIGNMENT");
+            }
 
-            if (!assignment.IsActive || assignment.DeletedAt != null)
-            {return _errorManager.ThrowBadRequest<Unit>(
-                "La asignación ya fue eliminada", "ERP:ASSIGNMENT_ALREADY_DELETED");}
+            if (assignment.OperationalOrderId != request.OperationalOrderId)
+            {
+                return _errorManager.ThrowBadRequest<Unit>(
+                    "La asignacion operativa no pertenece a la orden operativa indicada",
+                    "ERP:ASSIGNMENT_OPERATIONAL_ORDER_MISMATCH");
+            }
 
             if (assignment.OperationalOrder.CompanyId != request.CompanyId)
-            {return _errorManager.ThrowForbidden<Unit>(
-                "No tienes acceso a la asignación seleccionada", "ERP:ASSIGNMENT_OPERATIONAL_COMPANY_MISMATCH");}
+            {
+                return _errorManager.ThrowForbidden<Unit>(
+                    "No tienes acceso a la asignación seleccionada", "ERP:ASSIGNMENT_OPERATIONAL_COMPANY_MISMATCH");
+            }
 
             var hasAdvanced = assignment.Status is AssignmentOperationalStatus.InProgress
                 or AssignmentOperationalStatus.OnHold
                 or AssignmentOperationalStatus.Downloaded
+                or AssignmentOperationalStatus.AsignCompleted
+                or AssignmentOperationalStatus.SentToStorage
                 || assignment.AssignmentMerchandises.Any(m =>
                     m.Status is AssignmentOperationalStatus.InProgress
                     or AssignmentOperationalStatus.OnHold
                     or AssignmentOperationalStatus.Downloaded
+                    or AssignmentOperationalStatus.AsignCompleted
+                    or AssignmentOperationalStatus.SentToStorage
                     || m.StockPlacements.Count > 0
                     || m.Codes.Count > 0);
 
@@ -82,7 +91,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
             assignment.DeletedAt = now;
 
             await _unitOfWork.AssignmentOperationals.UpdateAsync(assignment);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             var hasActiveAssignments = await _unitOfWork.AssignmentOperationals.Entities
                 .AsNoTracking()
@@ -95,8 +103,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
             {
                 assignment.OperationalOrder.HasAssignmentOperationalActive = false;
                 await _unitOfWork.OperationalOrders.UpdateAsync(assignment.OperationalOrder);
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return Unit.Value;
         }

@@ -23,50 +23,52 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Wa
             }
 
             var merchandise = await _unitOfWork.AssignmentMerchandises.Entities
+                .AsNoTracking()
                 .Include(m => m.Codes)
-                .Include(m => m.Warehouse)
                 .Include(m => m.AssignmentOperational)
                     .ThenInclude(ao => ao.OperationalOrder)
-                .Include(m => m.StockPlacements)
-                    .ThenInclude(p => p.Section)
-                .Include(m => m.StockPlacements)
-                    .ThenInclude(p => p.LotPosition)
-                .Include(m => m.StockPlacements)
-                    .ThenInclude(p => p.RackPosition)
+                .Where(m => m.IsActive && m.DeletedAt == null)
                 .Where(m => m.Codes.Any(c => c.CodeGenerated == request.AssignmentCode))
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (merchandise is null)
             {
-                return _errorManager.ThrowBadRequest<MerchandiseLocationDetailsDto>("El codigo de asignamiento es invalido", "ERP:01");
+                return _errorManager.ThrowNotFound<MerchandiseLocationDetailsDto>("El codigo de asignamiento es invalido", "ERP:ASSIGNMENT_CODE_NOT_FOUND");
             }
 
-            var assignment = merchandise.AssignmentOperational;
+            if (merchandise.AssignmentOperational.OperationalOrder.CompanyId != request.CompanyId)
+            {
+                return _errorManager.ThrowForbidden<MerchandiseLocationDetailsDto>("No tienes acceso a la asignacion seleccionada", "ERP:ASSIGNMENT_OPERATIONAL_COMPANY_MISMATCH");
+            }
 
-            // Re-load full assignment with stock placements for mapping
             var fullAssignment = await _unitOfWork.AssignmentOperationals.Entities
-                .Include(ao => ao.AssignmentMerchandises)
+                .AsNoTracking()
+                .Where(ao => ao.Id == merchandise.AssignmentOperationalId && ao.IsActive && ao.DeletedAt == null)
+                .Include(ao => ao.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null))
                     .ThenInclude(m => m.Merchandise)
-                .Include(ao => ao.AssignmentMerchandises)
+                .Include(ao => ao.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null))
                     .ThenInclude(m => m.Warehouse)
-                .Include(ao => ao.AssignmentMerchandises)
+                .Include(ao => ao.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null))
                     .ThenInclude(m => m.StockPlacements)
                         .ThenInclude(p => p.Section)
-                .Include(ao => ao.AssignmentMerchandises)
+                .Include(ao => ao.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null))
                     .ThenInclude(m => m.StockPlacements)
                         .ThenInclude(p => p.LotPosition)
-                .Include(ao => ao.AssignmentMerchandises)
+                .Include(ao => ao.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null))
                     .ThenInclude(m => m.StockPlacements)
                         .ThenInclude(p => p.RackPosition)
-                .Include(ao => ao.AssignmentMerchandises)
+                .Include(ao => ao.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null))
                     .ThenInclude(m => m.Codes)
                 .Include(ao => ao.OperationalOrder)
-                .Where(ao => ao.Id == assignment.Id)
+                .AsSplitQuery()
                 .FirstOrDefaultAsync(cancellationToken);
 
-            var assignmentMappedInformation = _mapper.Map<MerchandiseLocationDetailsDto>(fullAssignment);
+            if (fullAssignment is null)
+            {
+                return _errorManager.ThrowNotFound<MerchandiseLocationDetailsDto>("La asignación no existe", "ERP:NOT_FOUND_ASSIGNMENT");
+            }
 
-            return assignmentMappedInformation;
+            return _mapper.Map<MerchandiseLocationDetailsDto>(fullAssignment);
         }
     }
 }

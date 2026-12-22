@@ -16,16 +16,22 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
         public override async Task<PagedResponse<AssignmentOperationalDto>> Handle(GetAssignmentsQuery request, CancellationToken cancellationToken)
         {
             var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, cancellationToken);
-            if (!access.IsSuccess){return access.ErrorResponse!;}
+            if (!access.IsSuccess) { return access.ErrorResponse!; }
+
+            var pageNumber = request.PageNumber <= 0 ? 1 : request.PageNumber;
+            var pageSize = request.PageSize <= 0 ? 10 : request.PageSize;
 
             var assignmentsQuery = _unitOfWork.AssignmentOperationals.Entities
-                .Where(ao => ao.IsActive)
-                .Include(ao => ao.AssignmentMerchandises)
+                .Where(ao => ao.IsActive && ao.DeletedAt == null)
+                .Where(ao => ao.OperationalOrder.CompanyId == request.CompanyId)
+                .Include(ao => ao.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null))
                     .ThenInclude(m => m.Merchandise)
-                .Include(ao => ao.AssignmentMerchandises)
-                    .ThenInclude(m => m.Collaborators)
+                .Include(ao => ao.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null))
+                    .ThenInclude(m => m.Collaborators.Where(c => c.IsActive && c.DeletedAt == null))
                 .Include(ao => ao.OperationalOrder)
                     .ThenInclude(po => po.Reception)
+                .Include(ao => ao.OperationalOrderConsignee)
+                    .ThenInclude(c => c!.Customer)
                 .AsSplitQuery()
                 .AsNoTracking();
 
@@ -61,16 +67,16 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
 
             var assignments = await assignmentsQuery
                 .OrderByDescending(ao => ao.CreatedAt)
-                .Skip((request.PageNumber - 1) * request.PageSize)
-                .Take(request.PageSize)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync(cancellationToken);
 
             var assignmentsMapped = _mapper.Map<List<AssignmentOperationalDto>>(assignments);
 
             return new PagedResponse<AssignmentOperationalDto>(
                 assignmentsMapped,
-                request.PageNumber,
-                request.PageSize,
+                pageNumber,
+                pageSize,
                 totalRecords
             );
         }

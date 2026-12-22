@@ -7,39 +7,53 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Op
     public class CreateAssignmentCommand : BaseRequest, IRequest<Unit>
     {
         public Guid OperationalOrderId { get; set; }
-        public Guid? OperationalOrderConsigneeId { get; set; }
+        public Guid CustomerId { get; set; }
         public string? Observations { get; set; }
 
-        // Lista de mercaderías del cliente (cada una con su almacén/recursos)
-        public List<AssignedMerchandise> Merchandises { get; set; } = [];
-
-        public bool HasAssignedCollaborators { get; set; } = false;
+        public List<CreateAssignmentMerchandiseCommand> Merchandises { get; set; } = [];
     }
 
-    public class AssignedMerchandise
+    public class CreateAssignmentMerchandiseCommand
     {
-        public Guid? WarehouseId { get; set; }
         public Guid? MerchandiseId { get; set; }
         public Guid? MerchandisePresentationId { get; set; }
         public string? MerchandiseDescription { get; set; }
-        public DestinationType? DestinationType { get; set; }
-        public decimal? MerchandiseQuantity { get; set; }
-        public decimal? MerchandiseWeight { get; set; }
-        public decimal? MerchandisePackageCount { get; set; }
+        public decimal? Quantity { get; set; }
+        public decimal? Weight { get; set; }
+        public decimal? PackageCount { get; set; }
         public UnloadingMerchandiseType? MerchandiseType { get; set; }
+        public string? Observations { get; set; }
 
+        public Guid? WarehouseId { get; set; }
+
+        // Recursos propios (catálogo)
         public Guid? EquipmentId { get; set; }
-        public bool HasOutsourcedCrew { get; set; } = false;
-        public bool HasOutsourcedMachinery { get; set; } = false;
-        public int? OutsourcedCrewCount { get; set; }
-        public string? OutsourcedMachinerySupplier { get; set; }
+        public List<CreateAssignmentCollaboratorCommand> Collaborators { get; set; } = [];
 
-        public List<AssignedCollaborator> AssignedCollaborators { get; set; } = [];
+        // Recursos tercerizados (se persisten en AdditionalData de la mercadería)
+        public bool HasOutsourcedCrew { get; set; }
+        public List<CreateAssignmentOutsourcedCrewCommand> OutsourcedCrews { get; set; } = [];
+
+        public bool HasOutsourcedMachinery { get; set; }
+        public List<CreateAssignmentOutsourcedMachineryCommand> OutsourcedMachineries { get; set; } = [];
     }
 
-    public class AssignedCollaborator
+    public class CreateAssignmentCollaboratorCommand
     {
         public Guid CollaboratorId { get; set; }
         public AssignmentCollaboratorsRoles Role { get; set; }
+    }
+
+    public class CreateAssignmentOutsourcedCrewCommand
+    {
+        public string? Name { get; set; }
+        public string? IdentificationNumber { get; set; }
+    }
+
+    public class CreateAssignmentOutsourcedMachineryCommand
+    {
+        public EquipmentType? Type { get; set; }
+        public string? Supplier { get; set; }
+        public string? Chasis { get; set; }
     }
 }

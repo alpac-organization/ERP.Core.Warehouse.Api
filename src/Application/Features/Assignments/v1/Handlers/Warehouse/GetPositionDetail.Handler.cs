@@ -29,16 +29,21 @@ public class GetPositionDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _er
         }
 
         var placement = await _unitOfWork.AssignmentStockPlacements.Entities
+            .AsNoTracking()
             .Where(p => p.LotPositionId == request.PositionId || p.RackPositionId == request.PositionId)
+            .Where(p => p.AssignmentMerchandise.IsActive && p.AssignmentMerchandise.DeletedAt == null)
+            .Where(p => p.AssignmentMerchandise.AssignmentOperational.IsActive && p.AssignmentMerchandise.AssignmentOperational.DeletedAt == null)
+            .Where(p => p.AssignmentMerchandise.AssignmentOperational.OperationalOrder.CompanyId == request.CompanyId)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (placement is null)
         {
-            return _errorManager.ThrowBadRequest<PositionDetailDto>(
+            return _errorManager.ThrowNotFound<PositionDetailDto>(
                 "La posición no tiene asignaciones asociadas.", "ERP:POSITION_WITHOUT_ASSIGNMENT");
         }
 
         var merchandise = await _unitOfWork.AssignmentMerchandises.Entities
+            .AsNoTracking()
             .Include(m => m.Merchandise)
             .Include(m => m.Warehouse)
             .Include(m => m.AssignmentOperational)
@@ -55,11 +60,11 @@ public class GetPositionDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _er
             .Include(m => m.StockPlacements)
                 .ThenInclude(p => p.RackPosition)
             .Include(m => m.Codes)
-            .FirstOrDefaultAsync(m => m.Id == placement.AssignmentMerchandiseId, cancellationToken);
+            .FirstOrDefaultAsync(m => m.Id == placement.AssignmentMerchandiseId && m.IsActive && m.DeletedAt == null, cancellationToken);
 
         if (merchandise is null)
         {
-            return _errorManager.ThrowBadRequest<PositionDetailDto>(
+            return _errorManager.ThrowNotFound<PositionDetailDto>(
                 "No se encontró la asignación asociada a la posición.", "ERP:ASSIGNMENT_NOT_FOUND");
         }
 

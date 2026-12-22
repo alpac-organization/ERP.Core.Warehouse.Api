@@ -1,5 +1,6 @@
 using FluentValidation;
 using ERP.Core.Application.Commons.Bases;
+using ERP.Core.Warehouse.Api.Application.Helpers.Assignments;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Operational;
 using ERP.Core.Database.Domain.Enums;
 
@@ -12,48 +13,60 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Validators.
             RuleFor(x => x.OperationalOrderId)
                 .NotEmpty().WithMessage("El ID de la orden operativa es requerido");
 
-            RuleFor(x => x.Observations)
-                .NotEmpty().WithMessage("Indique un comentario para el bodegero");
+            RuleFor(x => x.CustomerId)
+                .NotEmpty().WithMessage("El ID del cliente es requerido");
 
-            RuleFor(x => x.Merchandises)
-                .NotEmpty().WithMessage("Debe enviar al menos una mercadería");
-
-            RuleForEach(x => x.Merchandises).ChildRules(m =>
+            When(x => x.Merchandises != null, () =>
             {
-                m.RuleFor(m => m.WarehouseId)
-                    .NotEmpty().WithMessage("La bodega destino es obligatoria")
-                    .When(m => m.DestinationType == DestinationType.Warehouse);
-
-                m.RuleFor(m => m.DestinationType)
-                    .NotNull().WithMessage("El lugar de destino de la mercancía es obligatorio");
-
-                m.RuleFor(m => m.HasOutsourcedCrew)
-                    .NotNull().WithMessage("Debe indicar si la asignación cuenta con personal externo (cuadrilla).");
-
-                m.RuleFor(m => m.HasOutsourcedMachinery)
-                    .NotNull().WithMessage("Debe indicar si la asignación cuenta con maquinaria externa.");
-
-                m.RuleFor(m => m.OutsourcedCrewCount)
-                    .NotNull().GreaterThan(0)
-                    .When(m => m.HasOutsourcedCrew == true)
-                    .WithMessage("La cantidad de personal externo debe ser mayor que cero.");
-
-                m.When(m => m.AssignedCollaborators.Count > 0, () =>
+                RuleForEach(x => x.Merchandises).ChildRules(m =>
                 {
-                    m.RuleForEach(m => m.AssignedCollaborators).ChildRules(c =>
+                    m.RuleFor(m => m.Collaborators)
+                        .Must((model, _) => !AssignmentCompletenessHelper.HasCrewConflict(model))
+                        .WithMessage("No se pueden enviar colaboradores propios y cuadrilla tercerizada en la misma mercadería.");
+
+                    m.RuleFor(m => m.EquipmentId)
+                        .Must((model, _) => !AssignmentCompletenessHelper.HasMachineryConflict(model))
+                        .WithMessage("No se puede enviar maquinaria propia (equipment_id) y maquinaria tercerizada en la misma mercadería.");
+
+                    m.RuleFor(m => m.HasOutsourcedCrew)
+                        .Equal(m => m.OutsourcedCrews != null && m.OutsourcedCrews.Count > 0)
+                        .WithMessage("Debe indicar si la asignación cuenta con cuadrilla tercerizada y enviar el detalle.");
+
+                    m.RuleFor(m => m.HasOutsourcedMachinery)
+                        .Equal(m => m.OutsourcedMachineries != null && m.OutsourcedMachineries.Count > 0)
+                        .WithMessage("Debe indicar si la asignación cuenta con maquinaria tercerizada y enviar el detalle.");
+
+                    m.When(m => m.Collaborators is { Count: > 0 }, () =>
                     {
-                        c.RuleFor(c => c.CollaboratorId)
-                            .NotEmpty().WithMessage("El ID del colaborador es requerido");
-                        c.RuleFor(c => c.Role)
-                            .IsInEnum().WithMessage("El rol debe ser un valor de enum válido");
-                    });
-                });
+                        m.RuleForEach(m => m.Collaborators).ChildRules(c =>
+                        {
+                            c.RuleFor(c => c.CollaboratorId)
+                                .NotEmpty().WithMessage("El ID del colaborador es requerido");
+                            c.RuleFor(c => c.Role)
+                                .IsInEnum().WithMessage("El rol debe ser un valor de enum válido");
+                        });
 
-                m.When(m => m.AssignedCollaborators.Count(c => c.Role == AssignmentCollaboratorsRoles.ForkliftOperator) > 1, () =>
-                {
-                    m.RuleFor(m => m.AssignedCollaborators)
-                        .Must(_ => false)
-                        .WithMessage("Solo se permite un operador de montacargas por mercadería.");
+                        m.RuleFor(m => m.Collaborators)
+                            .Must(c => c!.Select(x => x.CollaboratorId).Distinct().Count() == c.Count)
+                            .WithMessage("No se puede repetir un colaborador en la misma mercadería.");
+                    });
+
+                    m.When(m => m.Collaborators is { } && m.Collaborators.Count(c => c.Role == AssignmentCollaboratorsRoles.ForkliftOperator) > 1, () =>
+                    {
+                        m.RuleFor(m => m.Collaborators)
+                            .Must(_ => false)
+                            .WithMessage("Solo se permite un operador de montacargas por mercadería.");
+                    });
+
+                    m.When(m => m.OutsourcedMachineries is { Count: > 0 }, () =>
+                    {
+                        m.RuleForEach(m => m.OutsourcedMachineries).ChildRules(cm =>
+                        {
+                            cm.RuleFor(cm => cm.Type)
+                                .IsInEnum().When(cm => cm.Type.HasValue)
+                                .WithMessage("El tipo de maquinaria tercerizada debe ser un valor de enum válido");
+                        });
+                    });
                 });
             });
         }

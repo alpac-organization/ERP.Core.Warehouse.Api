@@ -6,6 +6,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Ope
 {
     public class GetAssignmentDetailsQuery : BaseRequest, IRequest<AssignmentOperationalDetailsDto>
     {
+        public Guid OperationalOrderId { get; set; }
         public Guid AssignmentId { get; set; }
     }
 }
