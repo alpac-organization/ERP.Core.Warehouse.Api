@@ -3,9 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using ERP.Core.Domain.Entities.Errors;
 using ERP.Core.Infrastructure.Attributes;
 using ERP.Core.Warehouse.Api.Controllers.ApiBase;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Operational;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Task;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Warehouse;
 
 namespace ERP.Core.Warehouse.Api.Controllers.Assignments;
 
