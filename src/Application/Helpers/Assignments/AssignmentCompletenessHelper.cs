@@ -81,6 +81,61 @@ public static class AssignmentCompletenessHelper
         || command.HasOutsourcedMachinery
         || command.OutsourcedMachineries is { Count: > 0 };
 
+    public static string BuildAdditionalData(
+        CreateAssignmentMerchandiseCommand command, string? existingAdditionalData = null)
+    {
+        var hasOutsourcedCrew = command.OutsourcedCrews is { Count: > 0 };
+        var hasOutsourcedMachinery = command.OutsourcedMachineries is { Count: > 0 };
+
+        List<PositionatingInformation>? positioning = null;
+        if (!string.IsNullOrWhiteSpace(existingAdditionalData))
+        {
+            try
+            {
+                var existing = JsonSerializer.Deserialize<AdditionalDataAssingmentMerchandise>(
+                    existingAdditionalData, SnakeCaseOptions);
+                positioning = existing?.PositionatingInformation;
+            }
+            catch (JsonException) { }
+        }
+
+        var outsourcedResources = hasOutsourcedCrew || hasOutsourcedMachinery
+            ? new List<OutsourcedResource>
+            {
+                new OutsourcedResource
+                {
+                    OutsourcedCrews = hasOutsourcedCrew
+                        ? command.OutsourcedCrews
+                            .Select(c => new OutsourcedCrew
+                            {
+                                Name = c.Name,
+                                IdentificationNumber = c.IdentificationNumber
+                            })
+                            .ToList()
+                        : [],
+                    OutsourcedMachineries = hasOutsourcedMachinery
+                        ? command.OutsourcedMachineries
+                            .Select(m => new OutsourcedMachinery
+                            {
+                                Type = m.Type,
+                                Supplier = m.Supplier,
+                                Chasis = m.Chasis
+                            })
+                            .ToList()
+                        : null
+                }
+            }
+            : new List<OutsourcedResource>();
+
+        var additionalData = new AdditionalDataAssingmentMerchandise
+        {
+            OutsourcedResource = outsourcedResources,
+            PositionatingInformation = positioning ?? []
+        };
+
+        return JsonSerializer.Serialize(additionalData, SnakeCaseOptions);
+    }
+
     public static void NormalizeCollections(CreateAssignmentCommand command)
     {
         command.Merchandises ??= [];

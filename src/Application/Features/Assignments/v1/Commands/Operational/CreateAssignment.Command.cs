@@ -42,6 +42,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Op
     {
         public Guid CollaboratorId { get; set; }
         public AssignmentCollaboratorsRoles Role { get; set; }
+
+        // PATCH support (ignorados en POST)
+        public Guid? AssignmentCollaboratorId { get; set; }
+        public bool IsDeleted { get; set; } = false;
     }
 
     public class CreateAssignmentOutsourcedCrewCommand
