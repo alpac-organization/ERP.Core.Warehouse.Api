@@ -15,6 +15,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Ope
         public Guid? OperationalOrderId { get; set; }
         public AssignmentOperationalStatus? Status { get; set; }
 
+        public string? DocumentNumber { get; set; }
+        public Guid? CustomerId { get; set; }
+        public string? ReceptionCode { get; set; }
+        public string? PoCode { get; set; }
+
         public int PageNumber { get; set; } = 1;
         public int PageSize { get; set; } = 10;
     }

@@ -1,17 +1,17 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Domain.Entities.Errors;
 using ERP.Core.Infrastructure.Attributes;
 
 using ERP.Core.Warehouse.Api.Domain.Entities.Bases;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Operational;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Warehouse;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Operational;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Task;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Warehouse;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Warehouse;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Operational;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Operational;
 
 using ERP.Core.Warehouse.Api.Controllers.ApiBase;
 
@@ -23,14 +23,19 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
     [Tags("Asignaciones Operativas")]
     public class AssignmentsController(IMediator _mediator) : ApiControllerBase
     {
+        #region Get
         [HttpGet("companies/{company_id}/modules/{module_code}/assignments")]
         [ProducesResponseType(typeof(PagedResponse<AssignmentOperationalDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<PagedResponse<AssignmentOperationalDto>> GetAssignmentsAsync([FromRoute] Guid company_id, [FromRoute] string module_code, [FromQuery] Guid? operational_order_id = null, 
+        public async Task<PagedResponse<AssignmentOperationalDto>> GetAssignmentsAsync([FromRoute] Guid company_id, [FromRoute] string module_code, [FromQuery] Guid? operational_order_id = null,
             [FromQuery] int page_number = 1,
-            [FromQuery] int page_size   = 10,
-            [FromQuery] AssignmentOperationalStatus? status = null
+            [FromQuery] int page_size = 10,
+            [FromQuery] AssignmentOperationalStatus? status = null,
+            [FromQuery] string? document_number = null,
+            [FromQuery] Guid? customer_id = null,
+            [FromQuery] string? reception_code = null,
+            [FromQuery] string? po_code = null
         )
         {
             var userIdStr = HttpContext.Items["UserId"] as string;
@@ -41,12 +46,18 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
                 ModuleCode = module_code,
                 OperationalOrderId = operational_order_id,
                 Status = status,
+                DocumentNumber = document_number,
+                CustomerId = customer_id,
+                ReceptionCode = reception_code,
+                PoCode = po_code,
                 PageNumber = page_number,
                 PageSize = page_size,
                 UserId = Guid.Parse(userIdStr ?? "")
             });
         }
+        #endregion Get
 
+        #region Post
         [HttpPost("companies/{company_id}/modules/{module_code}/operational-orders/{operational_order_id}/assignments")]
         [ProducesResponseType(typeof(CreatedResult), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -64,7 +75,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
 
             return Created();
         }
+        #endregion Post
 
+        #region Get Details
         [HttpGet("companies/{company_id}/modules/{module_code}/operational-orders/{operational_order_id}/assignments/{assignment_id}/details")]
         [ProducesResponseType(typeof(AssignmentOperationalDetailsDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -81,7 +94,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
                 UserId = Guid.Parse(userIdStr ?? "")
             });
         }
+        #endregion Get Details
 
+        #region Patch
         [HttpPatch("companies/{company_id}/modules/{module_code}/operational-orders/{operational_order_id}/assignments/{assignment_id}")]
         [ProducesResponseType(typeof(NoContentResult), StatusCodes.Status204NoContent)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -100,7 +115,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
 
             return NoContent();
         }
+        #endregion Patch
 
+        #region Delete
         [HttpDelete("companies/{company_id}/modules/{module_code}/operational-orders/{operational_order_id}/assignments/{assignment_id}")]
         [ProducesResponseType(typeof(NoContentResult), StatusCodes.Status204NoContent)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -122,7 +139,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
 
             return NoContent();
         }
+        #endregion Delete
 
+        #region Start Task
         [HttpPost("companies/{company_id}/modules/{module_code}/operational-orders/{operational_order_id}/assignments/{assignment_id}/start-task")]
         [ProducesResponseType(typeof(NoContentResult), StatusCodes.Status204NoContent)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -145,7 +164,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
 
             return NoContent();
         }
+        #endregion Start Task
 
+        #region Finish Task
         [HttpPost("companies/{company_id}/modules/{module_code}/operational-orders/{operational_order_id}/assignments/{assignment_id}/finish-task")]
         [ProducesResponseType(typeof(NoContentResult), StatusCodes.Status204NoContent)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -168,7 +189,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
 
             return NoContent();
         }
+        #endregion Finish Task
 
+        #region Get by Code
         [HttpGet("companies/{company_id}/modules/{module_code}/assignments/code")]
         [ProducesResponseType(typeof(MerchandiseLocationDetailsDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -185,7 +208,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
                 UserId = Guid.Parse(userIdStr ?? "")
             });
         }
+        #endregion Get by Code
 
+        #region Get Position Detail
         [HttpGet("companies/{company_id}/modules/{module_code}/positions/{position_id}/position-detail")]
         [ProducesResponseType(typeof(PositionDetailDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -202,5 +227,6 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
                 UserId = Guid.Parse(userIdStr ?? "")
             });
         }
+        #endregion Get Position Detail
     }
 }

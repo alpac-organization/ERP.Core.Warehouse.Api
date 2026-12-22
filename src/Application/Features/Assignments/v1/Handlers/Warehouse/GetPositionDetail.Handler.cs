@@ -98,17 +98,17 @@ public class GetPositionDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _er
         };
     }
 
-    private static AdditionalDataAssingmentOperational DeserializeAdditionalData(string? additionalDataJson)
+    private static ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational DeserializeAdditionalData(string? additionalDataJson)
     {
         if (string.IsNullOrWhiteSpace(additionalDataJson))
         {
-            return new AdditionalDataAssingmentOperational();
+            return new ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational();
         }
 
-        var data = JsonSerializer.Deserialize<AdditionalDataAssingmentOperational>(
+        var data = JsonSerializer.Deserialize<ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational>(
             additionalDataJson,
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower })
-            ?? new AdditionalDataAssingmentOperational();
+            ?? new ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational();
 
         data.PositionatingInformation ??= [];
 

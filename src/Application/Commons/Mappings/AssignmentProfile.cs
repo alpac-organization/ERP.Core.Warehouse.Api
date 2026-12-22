@@ -3,8 +3,8 @@ using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Catalogs;
 using ERP.Core.Database.Domain.Entities.Operations;
 
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
 
 using Commands = ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Operational;
 using WarehouseCommands = ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Warehouse;
@@ -24,21 +24,71 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
         {
             _ = CreateMap<AssignmentOperational, AssignmentOperationalDto>()
                 .ForMember(dest => dest.AssignmentId, opt => opt.MapFrom(src => src.Id))
-                .ForMember(dest => dest.IsAlerted, opt => opt.MapFrom(src => src.OperationalOrder.IsAlerted))
-                .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder.PoCode))
                 .ForMember(dest => dest.ReceptionCode, opt => opt.MapFrom(src => src.OperationalOrder.Reception.ReceptionCode))
-                .ForMember(dest => dest.OperationalOrderConsigneeId, opt => opt.MapFrom(src => src.OperationalOrderConsigneeId))
-                .ForMember(dest => dest.MerchandiseName, opt => opt.MapFrom(src => GetFirstMerchandiseName(src)));
+                .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder.PoCode))
+                .ForMember(dest => dest.DocumentNumber, opt => opt.MapFrom(src => src.OperationalOrder.DocumentNumber))
+                .ForMember(dest => dest.DocumentType, opt => opt.MapFrom(src => src.OperationalOrder.DocumentType))
+                .ForMember(dest => dest.TotalMerchandiseCount, opt => opt.MapFrom(src => src.AssignmentMerchandises.Count))
+                .ForMember(dest => dest.MerchandiseWithWarehouseCount, opt => opt.MapFrom(src =>
+                    src.AssignmentMerchandises.Count(m => m.WarehouseId.HasValue)))
+                .ForMember(dest => dest.MerchandiseWithCollaboratorsCount, opt => opt.MapFrom(src =>
+                    src.AssignmentMerchandises.Count(m => m.Collaborators.Count > 0)))
+                .ForMember(dest => dest.MerchandiseWithEquipmentCount, opt => opt.MapFrom(src =>
+                    src.AssignmentMerchandises.Count(m => m.EquipmentId.HasValue)));
 
             CreateMap<AssignmentOperational, AssignmentOperationalDetailsDto>()
-                .ForPath(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.AssignmentMerchandises.FirstOrDefault() != null ? src.AssignmentMerchandises.First().Warehouse : null))
-                .ForMember(dest => dest.ConsigneeCustomerId, opt => opt.MapFrom(src =>
-                    src.OperationalOrderConsignee == null ? (Guid?)null : src.OperationalOrderConsignee.CustomerId))
-                .ForMember(dest => dest.ConsigneeCustomerName, opt => opt.MapFrom(src =>
-                    src.OperationalOrderConsignee != null && src.OperationalOrderConsignee.Customer != null
-                        ? src.OperationalOrderConsignee.Customer.LegalName
-                        : null))
+                .ForMember(dest => dest.IsAlerted, opt => opt.MapFrom(src => src.OperationalOrder.IsAlerted))
+                .ForMember(dest => dest.Observations, opt => opt.MapFrom(src => src.Observations))
+                .ForMember(dest => dest.AdditionalDataAssignmentOperational, opt => opt.MapFrom(src => src.AdditionalData))
+                .ForMember(dest => dest.Consignee, opt => opt.MapFrom(src =>
+                    src.OperationalOrderConsignee == null
+                        ? null
+                        : new AssignmentConsigneeDto
+                        {
+                            OperationalOrderConsigneeId = src.OperationalOrderConsignee.Id,
+                            CustomerId = src.OperationalOrderConsignee.CustomerId,
+                            CustomerLegalName = src.OperationalOrderConsignee.Customer != null ? src.OperationalOrderConsignee.Customer.LegalName : null,
+                            CustomerTradeName = src.OperationalOrderConsignee.Customer != null ? src.OperationalOrderConsignee.Customer.TradeName : null,
+                            CustomerCode = src.OperationalOrderConsignee.Customer != null ? src.OperationalOrderConsignee.Customer.CIFCode : null,
+                            CustomerType = src.OperationalOrderConsignee.Customer != null ? src.OperationalOrderConsignee.Customer.CustomerType : null
+                        }))
+                .ForMember(dest => dest.Merchandises, opt => opt.MapFrom(src => src.AssignmentMerchandises))
                 .IncludeBase<AssignmentOperational, AssignmentOperationalDto>();
+
+            CreateMap<AssignmentMerchandise, AssignmentMerchandiseDetailsDto>()
+                .ForMember(dest => dest.AssignmentMerchandiseId, opt => opt.MapFrom(src => src.Id))
+                .ForMember(dest => dest.Status, opt => opt.MapFrom(src => src.Status))
+                .ForMember(dest => dest.MerchandiseName, opt => opt.MapFrom(src => src.Merchandise != null ? src.Merchandise.Name : null))
+                .ForMember(dest => dest.Category, opt => opt.MapFrom(src => src.Merchandise != null ? src.Merchandise.Category : null))
+                .ForMember(dest => dest.MerchandisePresentationName, opt => opt.MapFrom(src => src.MerchandisePresentation != null ? src.MerchandisePresentation.Name : null))
+                .ForMember(dest => dest.AdditionalDataAssignmentMerchandise, opt => opt.MapFrom(src => src.AdditionalData))
+                .ForMember(dest => dest.Warehouse, opt => opt.MapFrom(src => src.Warehouse == null ? null : new WarehouseInformation
+                {
+                    WarehouseId = src.Warehouse.Id,
+                    Code = src.Warehouse.Code ?? string.Empty,
+                    WarehouseType = src.Warehouse.WarehouseType
+                }))
+                .ForMember(dest => dest.Equipment, opt => opt.MapFrom(src => src.Equipment == null ? null : new AssignmentEquipmentDto
+                {
+                    EquipmentId = src.Equipment.Id,
+                    Code = src.Equipment.Code,
+                    Brand = src.Equipment.Brand,
+                    Model = src.Equipment.Model,
+                    SerialNumber = src.Equipment.SerialNumber,
+                    Type = src.Equipment.EquipmentType
+                }))
+                .ForMember(dest => dest.Collaborators, opt => opt.MapFrom(src => src.Collaborators))
+                .ForMember(dest => dest.StockPlacements, opt => opt.MapFrom(src => src.StockPlacements))
+                .ForMember(dest => dest.Codes, opt => opt.MapFrom(src => src.Codes));
+
+            CreateMap<AssignmentCollaborators, AssignmentCollaboratorDto>()
+                .ForMember(dest => dest.AssignmentCollaboratorId, opt => opt.MapFrom(src => src.Id))
+                .ForMember(dest => dest.CollaboratorCode, opt => opt.MapFrom(src => src.Collaborator.CollaboratorCode))
+                .ForMember(dest => dest.FullName, opt => opt.MapFrom(src => src.Collaborator.FullName))
+                .ForMember(dest => dest.IdentificationNumber, opt => opt.MapFrom(src => src.Collaborator.IdentificationNumber));
+
+            CreateMap<Codes, AssignmentCodeDto>()
+                .ForMember(dest => dest.CodeId, opt => opt.MapFrom(src => src.Id));
 
             CreateMap<AssignmentStockPlacements, AssignmentStockPlacementsInformation>()
                 .ForPath(dest => dest.SectionInformation, opt => opt.MapFrom(src => src.Section))

@@ -2,7 +2,6 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using ERP.Core.Application.Commons.Interfaces;
 
-using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -17,37 +16,45 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
         public override async Task<PagedResponse<AssignmentOperationalDto>> Handle(GetAssignmentsQuery request, CancellationToken cancellationToken)
         {
             var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, cancellationToken);
-
-            if (!access.IsSuccess)
-            {
-                return access.ErrorResponse!;
-            }
-
-            if (access.Role?.RoleType == RoleType.Supervisor)
-            {
-                return _errorManager.ThrowUnauthorized<PagedResponse<AssignmentOperationalDto>>("No tienes acceso a realizar esta acción", "ERP:INVALID_ACCESS");
-            }
+            if (!access.IsSuccess){return access.ErrorResponse!;}
 
             var assignmentsQuery = _unitOfWork.AssignmentOperationals.Entities
                 .Where(ao => ao.IsActive)
                 .Include(ao => ao.AssignmentMerchandises)
                     .ThenInclude(m => m.Merchandise)
                 .Include(ao => ao.AssignmentMerchandises)
-                    .ThenInclude(m => m.Warehouse)
+                    .ThenInclude(m => m.Collaborators)
                 .Include(ao => ao.OperationalOrder)
                     .ThenInclude(po => po.Reception)
-                .Include(ao => ao.OperationalOrderConsignee)
                 .AsSplitQuery()
                 .AsNoTracking();
 
-            if (request.Status.HasValue)
+            if (request.Status.HasValue) {assignmentsQuery = assignmentsQuery.Where(ao => ao.Status == request.Status);}
+
+            if (request.OperationalOrderId.HasValue) {assignmentsQuery = assignmentsQuery.Where(ao => ao.OperationalOrderId == request.OperationalOrderId);}
+
+            if (!string.IsNullOrWhiteSpace(request.DocumentNumber))
             {
-                assignmentsQuery = assignmentsQuery.Where(ao => ao.Status == request.Status);
+                var documentNumber = request.DocumentNumber;
+                assignmentsQuery = assignmentsQuery.Where(ao => ao.OperationalOrder.DocumentNumber != null && ao.OperationalOrder.DocumentNumber.Contains(documentNumber));
             }
 
-            if (request.OperationalOrderId.HasValue)
+            if (request.CustomerId.HasValue)
             {
-                assignmentsQuery = assignmentsQuery.Where(ao => ao.OperationalOrderId == request.OperationalOrderId);
+                var customerId = request.CustomerId.Value;
+                assignmentsQuery = assignmentsQuery.Where(ao => ao.OperationalOrderConsignee != null && ao.OperationalOrderConsignee.CustomerId == customerId);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.ReceptionCode))
+            {
+                var receptionCode = request.ReceptionCode;
+                assignmentsQuery = assignmentsQuery.Where(ao => ao.OperationalOrder.Reception != null && ao.OperationalOrder.Reception.ReceptionCode != null && ao.OperationalOrder.Reception.ReceptionCode.Contains(receptionCode));
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.PoCode))
+            {
+                var poCode = request.PoCode;
+                assignmentsQuery = assignmentsQuery.Where(ao => ao.OperationalOrder.PoCode != null && ao.OperationalOrder.PoCode.Contains(poCode));
             }
 
             var totalRecords = await assignmentsQuery.CountAsync(cancellationToken);
