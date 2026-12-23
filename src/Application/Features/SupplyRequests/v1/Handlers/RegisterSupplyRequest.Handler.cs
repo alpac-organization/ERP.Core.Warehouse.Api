@@ -88,7 +88,7 @@ public class RegisterSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager
 
                 var entity = request.ToSupplyRequestEntity(access.Profile, code, warehouseId.Value);
 
-                await _unitOfWork.SupplyRequests.RegisterSupplyRequest(entity);
+                await _unitOfWork.InventoryOutputRequests.RegisterInventoryOutputRequest(entity);
 
                 // Reserva de stock: se resta del disponible por cada stock afectado
                 var reservedByStock = request.Items
@@ -242,7 +242,7 @@ public class RegisterSupplyRequestManualHandler(IUnitOfWork unitOfWork, IErrorMa
 
                 var entity = request.ToSupplyRequestManualEntity(access.Profile, code);
 
-                await _unitOfWork.SupplyRequests.RegisterSupplyRequest(entity);
+                await _unitOfWork.InventoryOutputRequests.RegisterInventoryOutputRequest(entity);
 
                 var reservedByStock = request.Items
                     .GroupBy(i => i.ProductStockId)
@@ -313,25 +313,26 @@ public class RegisterSupplyRequestManualHandler(IUnitOfWork unitOfWork, IErrorMa
 
         var stockById = validStocks.ToDictionary(s => s.Id);
 
-        // Si el motivo de uso es Operación, todo ítem de categoría Combustible requiere equipo operativo
-        if (request.ReasonUse == ReasonUse.Operation)
-        {
-            var missingEquipmentItems = request.Items
-                .Where(item =>
-                {
-                    var s = stockById[item.ProductStockId];
-                    var effectiveEquipmentId = item.EquipmentId ?? request.EquipmentId;
-                    return IsFuelCategory(s.CategoryName, s.CategoryCode) && !effectiveEquipmentId.HasValue;
-                })
-                .Select(item => stockById[item.ProductStockId].Name)
-                .Distinct()
-                .ToList();
+        // Si el motivo de uso es Operación, todo ítem de categoría Combustible o Repuestos requiere equipo operativo.
+        // Además, cualquier ítem de categoría Combustible requiere equipo operativo y lectura de odómetro/horómetro siempre.
+        var missingEquipmentItems = request.Items
+            .Where(item =>
+            {
+                var s = stockById[item.ProductStockId];
+                var effectiveEquipmentId = item.EquipmentId ?? request.EquipmentId;
+                var isFuel = IsFuelCategory(s.CategoryName, s.CategoryCode);
+                var isSparePart = IsSparePartCategory(s.CategoryName, s.CategoryCode);
+                var requiresEquipment = isFuel || (request.ReasonUse == ReasonUse.Operation && isSparePart);
+                return requiresEquipment && !effectiveEquipmentId.HasValue;
+            })
+            .Select(item => stockById[item.ProductStockId].Name)
+            .Distinct()
+            .ToList();
 
-            if (missingEquipmentItems.Count > 0)
-                return _errorManager.ThrowBadRequest<string>(
-                    $"El equipo operativo es obligatorio para combustible en uso operativo: {string.Join(", ", missingEquipmentItems)}.",
-                    "ERP:SUPPLY_ITEM_EQUIPMENT_REQUIRED");
-        }
+        if (missingEquipmentItems.Count > 0)
+            return _errorManager.ThrowBadRequest<string>(
+                $"El equipo operativo es obligatorio para combustible y para repuestos en uso operativo: {string.Join(", ", missingEquipmentItems)}.",
+                "ERP:SUPPLY_ITEM_EQUIPMENT_REQUIRED");
 
         // Validar todos los equipos referenciados (en cabecera o por ítem)
         var equipmentIds = request.Items
@@ -346,8 +347,17 @@ public class RegisterSupplyRequestManualHandler(IUnitOfWork unitOfWork, IErrorMa
         {
             var equipments = await _unitOfWork.Equipments.Entities
                 .AsNoTracking()
+                .Include(e => e.EquipmentType)
                 .Where(e => equipmentIds.Contains(e.Id) && e.DeletedAt == null)
-                .Select(e => new { e.Id, e.BranchId, e.Status, e.Code })
+                .Select(e => new
+                {
+                    e.Id,
+                    e.BranchId,
+                    e.Status,
+                    e.Code,
+                    TracksOdometer = e.EquipmentType != null && e.EquipmentType.TracksOdometer,
+                    TracksHourmeter = e.EquipmentType != null && e.EquipmentType.TracksHourmeter
+                })
                 .ToListAsync(ct);
 
             if (equipments.Count != equipmentIds.Count)
@@ -365,6 +375,29 @@ public class RegisterSupplyRequestManualHandler(IUnitOfWork unitOfWork, IErrorMa
                 return _errorManager.ThrowBadRequest<string>(
                     $"Los siguientes equipos están fuera de servicio o retirados: {string.Join(", ", inactiveEquipments)}.",
                     "ERP:EQUIPMENT_INACTIVE");
+
+            var equipmentById = equipments.ToDictionary(e => e.Id);
+
+            // Para ítems de categoría Combustible, exigir siempre kilometraje / horómetro según el tipo de equipo
+            foreach (var item in request.Items)
+            {
+                var s = stockById[item.ProductStockId];
+                if (!IsFuelCategory(s.CategoryName, s.CategoryCode)) continue;
+
+                var effectiveEquipmentId = item.EquipmentId ?? request.EquipmentId;
+                if (!effectiveEquipmentId.HasValue || !equipmentById.TryGetValue(effectiveEquipmentId.Value, out var eq))
+                    continue;
+
+                if (eq.TracksOdometer && !item.MileageKm.HasValue)
+                    return _errorManager.ThrowBadRequest<string>(
+                        $"El kilometraje es obligatorio para combustible en el equipo {eq.Code} ({s.Name}).",
+                        "ERP:EQUIPMENT_MILEAGE_REQUIRED");
+
+                if (eq.TracksHourmeter && !item.EngineHours.HasValue)
+                    return _errorManager.ThrowBadRequest<string>(
+                        $"El horómetro (horas motor) es obligatorio para combustible en el equipo {eq.Code} ({s.Name}).",
+                        "ERP:EQUIPMENT_ENGINE_HOURS_REQUIRED");
+            }
         }
 
         return null;
@@ -374,5 +407,11 @@ public class RegisterSupplyRequestManualHandler(IUnitOfWork unitOfWork, IErrorMa
     {
         var combined = $"{categoryName} {categoryCode}".ToLowerInvariant();
         return combined.Contains("combustible") || combined.Contains("fuel") || combined.Contains("diesel") || combined.Contains("diésel") || combined.Contains("gasolina");
+    }
+
+    private static bool IsSparePartCategory(string? categoryName, string? categoryCode)
+    {
+        var combined = $"{categoryName} {categoryCode}".ToLowerInvariant();
+        return combined.Contains("repuesto") || combined.Contains("spare") || combined.Contains("refaccion") || combined.Contains("refacción");
     }
 }

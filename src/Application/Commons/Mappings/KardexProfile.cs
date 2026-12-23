@@ -29,12 +29,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.OutputRequestCode, opt => opt.MapFrom(src =>
                     ResolveOutputRequestCode(src)))
                 .ForMember(dest => dest.OutputRequestType, opt => opt.MapFrom(src =>
-                    src.InventoryOutput != null
-                        ? (src.InventoryOutput.SupplyRequestId.HasValue
-                            ? "Supply"
-                            : src.InventoryOutput.FuelRequestId.HasValue
-                                ? "Fuel"
-                                : null)
+                    src.InventoryOutput != null && src.InventoryOutput.InventoryOutputRequest != null
+                        ? (src.InventoryOutput.InventoryOutputRequest.RequestType == OutputRequestType.Fuel ? "Fuel" : "Supply")
                         : null))
                 .ForMember(dest => dest.ProductInformation, opt => opt.MapFrom(src => src.Product))
                 .ForMember(dest => dest.UnitMeasureInformation, opt => opt.MapFrom(src => src.Product.UnitMeasure))
@@ -167,52 +163,32 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.DispatchedJustification, opt => opt.MapFrom(src =>
                     src.InventoryOutput != null ? src.InventoryOutput.DispatchedJustification : null))
                 .ForMember(dest => dest.OutputRequestStatus, opt => opt.MapFrom(src =>
-                    src.InventoryOutput != null
-                        ? (src.InventoryOutput.SupplyRequest != null
-                            ? (OutflowStatus?)src.InventoryOutput.SupplyRequest.OutflowStatus
-                            : src.InventoryOutput.FuelRequest != null
-                                ? (OutflowStatus?)src.InventoryOutput.FuelRequest.OutflowStatus
-                                : null)
+                    src.InventoryOutput != null && src.InventoryOutput.InventoryOutputRequest != null
+                        ? (OutflowStatus?)src.InventoryOutput.InventoryOutputRequest.OutflowStatus
                         : null))
                 .ForMember(dest => dest.OutputRequestCreatedAt, opt => opt.MapFrom(src =>
-                    src.InventoryOutput != null
-                        ? (src.InventoryOutput.SupplyRequest != null
-                            ? (DateTime?)src.InventoryOutput.SupplyRequest.CreatedAt
-                            : src.InventoryOutput.FuelRequest != null
-                                ? (DateTime?)src.InventoryOutput.FuelRequest.CreatedAt
-                                : null)
+                    src.InventoryOutput != null && src.InventoryOutput.InventoryOutputRequest != null
+                        ? (DateTime?)src.InventoryOutput.InventoryOutputRequest.CreatedAt
                         : null))
                 .ForMember(dest => dest.OutputRequestJustification, opt => opt.MapFrom(src =>
-                    src.InventoryOutput != null
-                        ? (src.InventoryOutput.SupplyRequest != null
-                            ? src.InventoryOutput.SupplyRequest.Justification
-                            : src.InventoryOutput.FuelRequest != null
-                                ? src.InventoryOutput.FuelRequest.Justification
-                                : null)
+                    src.InventoryOutput != null && src.InventoryOutput.InventoryOutputRequest != null
+                        ? src.InventoryOutput.InventoryOutputRequest.Justification
                         : null))
                 .ForMember(dest => dest.OutputRequestWorkAreaName, opt => opt.MapFrom(src =>
-                    src.InventoryOutput != null
-                        ? (src.InventoryOutput.SupplyRequest != null && src.InventoryOutput.SupplyRequest.WorkArea != null
-                            ? src.InventoryOutput.SupplyRequest.WorkArea.WorkAreaName
-                            : src.InventoryOutput.FuelRequest != null && src.InventoryOutput.FuelRequest.WorkArea != null
-                                ? src.InventoryOutput.FuelRequest.WorkArea.WorkAreaName
-                                : null)
+                    src.InventoryOutput != null &&
+                    src.InventoryOutput.InventoryOutputRequest != null &&
+                    src.InventoryOutput.InventoryOutputRequest.WorkArea != null
+                        ? src.InventoryOutput.InventoryOutputRequest.WorkArea.WorkAreaName
                         : null))
                 .ForMember(dest => dest.OutputRequestCostCenterName, opt => opt.MapFrom(src =>
-                    src.InventoryOutput != null
-                        ? (src.InventoryOutput.SupplyRequest != null && src.InventoryOutput.SupplyRequest.CostCenter != null
-                            ? src.InventoryOutput.SupplyRequest.CostCenter.CostCenterName
-                            : src.InventoryOutput.FuelRequest != null && src.InventoryOutput.FuelRequest.CostCenter != null
-                                ? src.InventoryOutput.FuelRequest.CostCenter.CostCenterName
-                                : null)
+                    src.InventoryOutput != null &&
+                    src.InventoryOutput.InventoryOutputRequest != null &&
+                    src.InventoryOutput.InventoryOutputRequest.CostCenter != null
+                        ? src.InventoryOutput.InventoryOutputRequest.CostCenter.CostCenterName
                         : null))
                 .ForMember(dest => dest.OutputRequestRequestedByUserInformation, opt => opt.MapFrom(src =>
-                    src.InventoryOutput != null
-                        ? (src.InventoryOutput.SupplyRequest != null
-                            ? src.InventoryOutput.SupplyRequest.User
-                            : src.InventoryOutput.FuelRequest != null
-                                ? src.InventoryOutput.FuelRequest.User
-                                : null)
+                    src.InventoryOutput != null && src.InventoryOutput.InventoryOutputRequest != null
+                        ? src.InventoryOutput.InventoryOutputRequest.User
                         : null))
                 .ForMember(dest => dest.OutputRequestApprovedByUserInformation, opt => opt.Ignore());
         }
@@ -229,12 +205,12 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 return src.ReferenceType;
             }
 
-            if (src.InventoryOutput?.FuelRequestId.HasValue == true)
+            if (src.InventoryOutput?.InventoryOutputRequest?.RequestType == OutputRequestType.Fuel)
             {
                 return ReferenceType.BL;
             }
 
-            if (src.InventoryOutput?.SupplyRequestId.HasValue == true)
+            if (src.InventoryOutput?.InventoryOutputRequest?.RequestType == OutputRequestType.Supply)
             {
                 return ReferenceType.RQ;
             }
@@ -248,8 +224,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
         }
 
         private static string? ResolveOutputRequestCode(Kardex src)
-            => src.InventoryOutput?.SupplyRequest?.Code
-               ?? src.InventoryOutput?.FuelRequest?.Code;
+            => src.InventoryOutput?.InventoryOutputRequest?.Code;
 
         private static string? ResolveDocumentNumber(Kardex src)
         {
@@ -260,8 +235,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
 
             return ResolveReferenceType(src) switch
             {
-                ReferenceType.BL => src.InventoryOutput?.FuelRequest?.Code ?? src.InventoryOutput?.Code,
-                ReferenceType.RQ => src.InventoryOutput?.SupplyRequest?.Code ?? src.InventoryOutput?.Code,
+                ReferenceType.BL => src.InventoryOutput?.InventoryOutputRequest?.Code ?? src.InventoryOutput?.Code,
+                ReferenceType.RQ => src.InventoryOutput?.InventoryOutputRequest?.Code ?? src.InventoryOutput?.Code,
                 ReferenceType.FT => src.InventoryEntry?.PurchaseOrder?.PurchaseRequest?.Code
                     ?? src.InventoryEntry?.Code,
                 _ => src.InventoryOutput?.Code ?? src.InventoryEntry?.Code

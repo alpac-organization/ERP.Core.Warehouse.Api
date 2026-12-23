@@ -44,4 +44,6 @@ public class ItemDetail
     public string? CostCenterName { get; set; }
     public ProductStockStatus Status { get; set; }
     public EquipmentInformation? EquipmentInformation { get; set; }
+    public decimal? MileageKm { get; set; }
+    public decimal? EngineHours { get; set; }
 }

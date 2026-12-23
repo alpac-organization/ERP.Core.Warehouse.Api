@@ -20,21 +20,26 @@ public class GetFuelRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManager 
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, ct);
         if (!access.IsSuccess) return access.ErrorResponse!;
 
-        var fuelRequestDetail = await _unitOfWork.FuelRequests.Entities
+        var fuelRequestDetail = await _unitOfWork.InventoryOutputRequests.Entities
             .Include(fr => fr.User)
             .Include(fr => fr.WorkArea)
             .Include(fr => fr.CostCenter)
             .Include(fr => fr.Branch)
             .Include(fr => fr.Warehouse)
-            .Include(fr => fr.Equipment)
-                .ThenInclude(e => e.EquipmentType)
-            .Include(fr => fr.Equipment)
-                .ThenInclude(e => e.FuelTypes)
-            .Include(fr => fr.ProductStock)
-                .ThenInclude(ps => ps.Product)
-            .Include(fr => fr.UnitMeasure)
             .Include(fr => fr.Customer)
             .Include(fr => fr.InventoryOutput)
+            .Include(fr => fr.Items)
+                .ThenInclude(i => i.Equipment)
+                    .ThenInclude(e => e!.EquipmentType)
+            .Include(fr => fr.Items)
+                .ThenInclude(i => i.Equipment)
+                    .ThenInclude(e => e!.FuelTypes)
+            .Include(fr => fr.Items)
+                .ThenInclude(i => i.ProductStock)
+                    .ThenInclude(ps => ps.Product)
+            .Include(fr => fr.Items)
+                .ThenInclude(i => i.ProductStock)
+                    .ThenInclude(ps => ps.UnitMeasure)
             .Where(fr => fr.Id == request.FuelRequestId && fr.DeletedAt == null)
             .FirstOrDefaultAsync(ct);
 
@@ -42,8 +47,13 @@ public class GetFuelRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManager 
             "La solicitud de combustible no existe",
             "ERP:FUEL_REQUEST_NOT_FOUND");
 
-        var (previousMileage, previousEngineHours) = await FuelRequestSharedHelper.GetPreviousFuelRequestReadingsAsync(
-            _unitOfWork, fuelRequestDetail.EquipmentId, fuelRequestDetail.Id, fuelRequestDetail.CreatedAt, ct);
+        var firstItem = fuelRequestDetail.Items.FirstOrDefault(i => i.IsActive && i.DeletedAt == null)
+            ?? fuelRequestDetail.Items.FirstOrDefault();
+
+        var (previousMileage, previousEngineHours) = firstItem?.EquipmentId is Guid eqId
+            ? await FuelRequestSharedHelper.GetPreviousFuelRequestReadingsAsync(
+                _unitOfWork, eqId, fuelRequestDetail.Id, fuelRequestDetail.CreatedAt, ct)
+            : (null, null);
 
         var approvedByUserChief = fuelRequestDetail.ApprovedByUserChiefId.HasValue
             ? await _unitOfWork.Users.Entities
@@ -66,7 +76,8 @@ public class GetFuelRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManager 
         fuelRequestMapped.PreviousEngineHours = previousEngineHours;
 
         var output = fuelRequestDetail.InventoryOutput;
-        if (output is not null && output.DeletedAt == null)
+        var requestedQty = firstItem?.RequestedQuantity ?? 0m;
+        if (output is not null && output.DeletedAt == null && firstItem is not null)
         {
             fuelRequestMapped.InventoryOutputId = output.Id;
             fuelRequestMapped.InventoryOutputCode = output.Code;
@@ -77,7 +88,7 @@ public class GetFuelRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManager 
                 .AsNoTracking()
                 .Where(i =>
                     i.DeletedAt == null &&
-                    i.ProductStockId == fuelRequestDetail.ProductStockId &&
+                    i.ProductStockId == firstItem.ProductStockId &&
                     i.InventoryReturn.DeletedAt == null &&
                     i.InventoryReturn.InventoryOutputId == output.Id &&
                     i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
@@ -85,7 +96,7 @@ public class GetFuelRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManager 
                 .SumAsync(i => (decimal?)i.ReturnedQuantity, ct) ?? 0m;
 
             fuelRequestMapped.ReturnedQuantity = returnedQty;
-            fuelRequestMapped.RemainingReturnableQuantity = Math.Max(0m, fuelRequestDetail.RequestedQuantity - returnedQty);
+            fuelRequestMapped.RemainingReturnableQuantity = Math.Max(0m, requestedQty - returnedQty);
 
             var isRequesterOrAdmin =
                 fuelRequestDetail.RequestedByUserId == request.UserId ||
@@ -98,7 +109,7 @@ public class GetFuelRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManager 
         }
         else
         {
-            fuelRequestMapped.RemainingReturnableQuantity = fuelRequestDetail.RequestedQuantity;
+            fuelRequestMapped.RemainingReturnableQuantity = requestedQty;
         }
 
         return fuelRequestMapped;

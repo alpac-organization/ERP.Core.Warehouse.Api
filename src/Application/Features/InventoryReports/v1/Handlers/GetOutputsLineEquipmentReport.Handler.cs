@@ -68,9 +68,7 @@ public class GetOutputsLineEquipmentReportHandler(IUnitOfWork unitOfWork, IError
                         .Select(equipmentGroup =>
                         {
                             var firstSource = equipmentGroup.First();
-                            var equipment = firstSource.IsFuel
-                                ? firstSource.Output.FuelRequest?.Equipment
-                                : firstSource.Output.SupplyRequest?.Equipment;
+                            var equipment = firstSource.Item?.Equipment;
 
                             return new OutputLineEquipmentEquipmentDto
                             {

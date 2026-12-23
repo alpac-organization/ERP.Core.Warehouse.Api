@@ -1,3 +1,4 @@
+using ERP.Core.Database.Domain.Enums;
 using KardexEntity = ERP.Core.Database.Domain.Entities.Inventory.Kardex;
 
 using ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Dtos;
@@ -16,24 +17,20 @@ public static class OutputReportHelper
         foreach (var kardex in movements)
         {
             var output = kardex.InventoryOutput;
-            if (output == null)
+            var request = output?.InventoryOutputRequest;
+            if (output == null || request == null)
                 continue;
 
-            var isFuel = output.FuelRequest != null;
-            var hasEquipment = isFuel
-                ? output.FuelRequest?.Equipment != null
-                : output.SupplyRequest?.Equipment != null;
+            var isFuel = request.RequestType == OutputRequestType.Fuel;
+            var item = request.Items
+                .FirstOrDefault(i => i.ProductStock != null && i.ProductStock.ProductId == kardex.ProductId)
+                ?? request.Items.FirstOrDefault();
 
-            if (!hasEquipment)
+            if (item?.Equipment == null)
                 continue;
 
             if (!MatchesFilters(kardex.Product?.CategoryId, kardex.ProductId, categoryIds, productIds))
                 continue;
-
-            var item = isFuel
-                ? null
-                : output.SupplyRequest?.SupplyRequestItems
-                    .FirstOrDefault(i => i.ProductStock != null && i.ProductStock.ProductId == kardex.ProductId);
 
             sources.Add(new OutputReportSource
             {
@@ -60,9 +57,7 @@ public static class OutputReportHelper
 
     public static string? GetOutputCode(OutputReportSource source) => source.Output.Code;
 
-    public static string? GetRequestCode(OutputReportSource source) => source.IsFuel
-        ? source.Output.FuelRequest?.Code
-        : source.Output.SupplyRequest?.Code;
+    public static string? GetRequestCode(OutputReportSource source) => source.Output.InventoryOutputRequest?.Code;
 
     public static DateTime GetOutputDate(OutputReportSource source) => source.Output.DispatchedAt ?? source.Output.CreatedAt;
 
@@ -72,20 +67,13 @@ public static class OutputReportHelper
 
     public static string GetCategoryNameOrDefault(OutputReportSource source) => GetCategoryName(source) ?? "Sin categoria";
 
-    public static Guid GetEquipmentId(OutputReportSource source) => source.IsFuel
-        ? source.Output.FuelRequest?.EquipmentId ?? Guid.Empty
-        : source.Output.SupplyRequest?.EquipmentId ?? Guid.Empty;
+    public static Guid GetEquipmentId(OutputReportSource source) => source.Item?.EquipmentId ?? Guid.Empty;
 
-    public static string GetEquipmentCode(OutputReportSource source) => source.IsFuel
-        ? source.Output.FuelRequest?.Equipment?.Code ?? ""
-        : source.Output.SupplyRequest?.Equipment?.Code ?? "";
+    public static string GetEquipmentCode(OutputReportSource source) => source.Item?.Equipment?.Code ?? "";
 
     public static string? GetEquipmentDisplay(OutputReportSource source)
     {
-        var equipment = source.IsFuel
-            ? source.Output.FuelRequest?.Equipment
-            : source.Output.SupplyRequest?.Equipment;
-
+        var equipment = source.Item?.Equipment;
         return equipment != null ? (equipment.Brand + " " + equipment.Model).Trim() : null;
     }
 
@@ -106,13 +94,8 @@ public static class OutputReportHelper
     public static string? GetCostCenterName(OutputReportSource source) => source.Kardex?.CostCenter?.CostCenterName
         ?? (source.Output.CostCenter != null ? source.Output.CostCenter.CostCenterName : null);
 
-    public static string? GetServiceOrderCode(OutputReportSource source) => !source.IsFuel
-        && source.Output.SupplyRequest != null
-        && source.Output.SupplyRequest.OperationalOrder != null
-            ? source.Output.SupplyRequest.OperationalOrder.PoCode
-            : null;
+    public static string? GetServiceOrderCode(OutputReportSource source) => null;
 
-    public static string? GetCustomerName(OutputReportSource source) => source.IsFuel
-        ? (source.Output.FuelRequest != null && source.Output.FuelRequest.Customer != null ? source.Output.FuelRequest.Customer.LegalName : null)
-        : (source.Output.SupplyRequest != null && source.Output.SupplyRequest.Customer != null ? source.Output.SupplyRequest.Customer.LegalName : null);
+    public static string? GetCustomerName(OutputReportSource source) =>
+        source.Output.InventoryOutputRequest?.Customer?.LegalName;
 }

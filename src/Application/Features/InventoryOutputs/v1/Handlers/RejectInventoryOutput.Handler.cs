@@ -32,22 +32,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
                 ? "Rechazado"
                 : request.DispatchedJustification.Trim();
 
-            var revertedByStock = new Dictionary<Guid, decimal>();
-
-            if (output!.SupplyRequest is not null)
-            {
-                foreach (var group in output.SupplyRequest.SupplyRequestItems
-                    .GroupBy(i => i.ProductStockId))
-                {
-                    revertedByStock[group.Key] = group.Sum(i => i.Amount);
-                }
-            }
-
-            if (output.FuelRequest is not null)
-            {
-                revertedByStock[output.FuelRequest.ProductStockId] =
-                    output.FuelRequest.RequestedQuantity;
-            }
+            var revertedByStock = output!.InventoryOutputRequest?.Items
+                .Where(i => i.IsActive && i.DeletedAt == null)
+                .GroupBy(i => i.ProductStockId)
+                .ToDictionary(g => g.Key, g => g.Sum(i => i.RequestedQuantity))
+                ?? [];
 
             await StockReservationHelper.RevertStockAsync(_unitOfWork, revertedByStock, ct);
 
@@ -73,9 +62,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
                 return (access, null, _errorManager.ThrowForbidden<Unit>("No tiene acceso para realizar esta acción", "ERP:INVALID_ACCESS"));
 
             var output = await _unitOfWork.InventoryOutputs.Entities
-                .Include(o => o.SupplyRequest)
-                    .ThenInclude(s => s.SupplyRequestItems)
-                .Include(o => o.FuelRequest)
+                .Include(o => o.InventoryOutputRequest)
+                    .ThenInclude(r => r.Items)
                 .FirstOrDefaultAsync(o => o.Id == request.InventoryOutputId && o.DeletedAt == null, ct);
 
             if (output is null)
@@ -100,17 +88,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
         private async Task<List<string>> GetRecipientEmailsAsync(OutputEntity output, CancellationToken ct)
         {
             var userIds = new List<Guid>();
-            if (output.SupplyRequest is not null)
+            if (output.InventoryOutputRequest is not null)
             {
-                userIds.Add(output.SupplyRequest.RequestedByUserId);
-                if (output.SupplyRequest.ApprovedByUserChiefId.HasValue)
-                    userIds.Add(output.SupplyRequest.ApprovedByUserChiefId.Value);
-            }
-            if (output.FuelRequest is not null)
-            {
-                userIds.Add(output.FuelRequest.RequestedByUserId);
-                if (output.FuelRequest.ApprovedByUserChiefId.HasValue)
-                    userIds.Add(output.FuelRequest.ApprovedByUserChiefId.Value);
+                userIds.Add(output.InventoryOutputRequest.RequestedByUserId);
+                if (output.InventoryOutputRequest.ApprovedByUserChiefId.HasValue)
+                    userIds.Add(output.InventoryOutputRequest.ApprovedByUserChiefId.Value);
             }
 
             var distinctIds = userIds.Distinct().ToList();
@@ -129,7 +111,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
         private async Task SendRejectionNotificationAsync(
             List<string> emails, OutputEntity output, string justification, DateTime now, CancellationToken ct)
         {
-            var requestCode = output.SupplyRequest?.Code ?? output.FuelRequest?.Code ?? "-";
+            var requestCode = output.InventoryOutputRequest?.Code ?? "-";
 
             if (emails.Count == 0)
             {

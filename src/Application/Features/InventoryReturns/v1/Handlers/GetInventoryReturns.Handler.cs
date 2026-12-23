@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -21,9 +22,7 @@ public class GetInventoryReturnsHandler(IUnitOfWork unitOfWork, IErrorManager er
         var query = _unitOfWork.InventoryReturns.Entities
             .AsNoTracking()
             .Include(r => r.InventoryOutput)
-                .ThenInclude(o => o.SupplyRequest)
-            .Include(r => r.InventoryOutput)
-                .ThenInclude(o => o.FuelRequest)
+                .ThenInclude(o => o.InventoryOutputRequest)
             .Include(r => r.Branch)
             .Include(r => r.WorkArea)
             .Include(r => r.CostCenter)
@@ -68,16 +67,12 @@ public class GetInventoryReturnsHandler(IUnitOfWork unitOfWork, IErrorManager er
                 Code = r.Code,
                 InventoryOutputId = r.InventoryOutputId,
                 OutputCode = r.InventoryOutput.Code,
-                RequestCode = r.InventoryOutput.SupplyRequest != null
-                    ? r.InventoryOutput.SupplyRequest.Code
-                    : r.InventoryOutput.FuelRequest != null
-                        ? r.InventoryOutput.FuelRequest.Code
-                        : null,
-                RequestType = r.InventoryOutput.SupplyRequestId.HasValue
-                    ? "Supply"
-                    : r.InventoryOutput.FuelRequestId.HasValue
-                        ? "Fuel"
-                        : null,
+                RequestCode = r.InventoryOutput.InventoryOutputRequest != null
+                    ? r.InventoryOutput.InventoryOutputRequest.Code
+                    : null,
+                RequestType = r.InventoryOutput.InventoryOutputRequest != null
+                    ? (r.InventoryOutput.InventoryOutputRequest.RequestType == OutputRequestType.Fuel ? "Fuel" : "Supply")
+                    : null,
                 Reason = r.Reason,
                 Status = r.Status,
                 ResolutionType = r.ResolutionType,
