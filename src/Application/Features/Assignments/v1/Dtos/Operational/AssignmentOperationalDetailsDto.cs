@@ -5,7 +5,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operat
 {
     public class AssignmentOperationalDetailsDto : AssignmentOperationalDto
     {
-        public bool IsAlerted { get; set; }
         public string? Observations { get; set; }
         public string? AdditionalDataAssignmentOperational { get; set; }
 

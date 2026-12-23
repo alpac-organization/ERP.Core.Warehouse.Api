@@ -5,14 +5,18 @@ using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Warehouse.Api.Domain.Entities.Bases;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Operational;
+using ERP.Core.Warehouse.Api.Application.Helpers;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Operational
 {
     public class GetAssignmentsHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IMapper _mapper) : BaseValidatorHandler<GetAssignmentsQuery, PagedResponse<AssignmentOperationalDto>>(_unitOfWork, _errorManager)
     {
+        private const int LatestRecordsLimit = LatestRecordsHelper.DefaultLimit;
+
         public override async Task<PagedResponse<AssignmentOperationalDto>> Handle(GetAssignmentsQuery request, CancellationToken cancellationToken)
         {
             var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode!, cancellationToken);
@@ -63,10 +67,21 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
                 assignmentsQuery = assignmentsQuery.Where(ao => ao.OperationalOrder.PoCode != null && ao.OperationalOrder.PoCode.Contains(poCode));
             }
 
+            var hasUnlimitedFilter =
+                request.OperationalOrderId.HasValue ||
+                request.CustomerId.HasValue ||
+                !string.IsNullOrWhiteSpace(request.DocumentNumber) ||
+                !string.IsNullOrWhiteSpace(request.PoCode) ||
+                !string.IsNullOrWhiteSpace(request.ReceptionCode);
+
+            assignmentsQuery = await LatestRecordsHelper.ApplyAsync(
+                assignmentsQuery, hasUnlimitedFilter, LatestRecordsLimit, cancellationToken);
+
             var totalRecords = await assignmentsQuery.CountAsync(cancellationToken);
 
             var assignments = await assignmentsQuery
-                .OrderByDescending(ao => ao.CreatedAt)
+                .OrderBy(ao => ao.Status == AssignmentOperationalStatus.None ? 0 : ao.Status == AssignmentOperationalStatus.Pending ? 1 : 2)
+                .ThenByDescending(ao => ao.CreatedAt)
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync(cancellationToken);
