@@ -75,7 +75,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                         "ERP:UNIT_MEASURE_REQUIRED");
                 }
 
-                var expectedUsageType = purchaseRequest.Destination == DestinationRequest.ServiceOrder
+                var expectedUsageType = purchaseRequest.Destination == DestinationRequest.Operational
                     ? ProductUsageType.Operational
                     : ProductUsageType.Administrative;
 

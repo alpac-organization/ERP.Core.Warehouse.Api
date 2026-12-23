@@ -7,6 +7,7 @@ using ERP.Core.Application.Commons.Interfaces.AWS;
 
 using ERP.Core.Domain.Entities.Errors;
 using ERP.Core.Domain.Entities.Exceptions;
+using ERP.Core.Database.Domain.Enums;
 
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Services;
@@ -282,7 +283,9 @@ public class RegisterSupplyRequestManualHandler(IUnitOfWork unitOfWork, IErrorMa
                 ps.Product.BranchId,
                 ps.CostCenterId,
                 Name = ps.Product.ProductName ?? ps.Product.Code,
-                Unit = ps.UnitMeasure.Symbol
+                Unit = ps.UnitMeasure.Name ?? ps.UnitMeasure.Symbol,
+                CategoryName = ps.Product.Category != null ? ps.Product.Category.Name : null,
+                CategoryCode = ps.Product.Category != null ? ps.Product.Category.Code : null
             })
             .ToListAsync(ct);
 
@@ -303,11 +306,73 @@ public class RegisterSupplyRequestManualHandler(IUnitOfWork unitOfWork, IErrorMa
 
         var insufficient = validStocks
             .Where(s => requested[s.Id] > s.AvailableQuantity)
-            .Select(s => $"{s.Name} (solicitado: {requested[s.Id]} {s.Unit}, disponible: {s.AvailableQuantity} {s.Unit}")
+            .Select(s => $"{s.Name} (solicitado: {requested[s.Id]} {s.Unit}, disponible: {s.AvailableQuantity} {s.Unit})")
             .ToList();
         if (insufficient.Count > 0)
             return _errorManager.ThrowBadRequest<string>($"La cantidad solicitada supera el stock disponible: {string.Join("; ", insufficient)}.", "ERP:INSUFFICIENT_STOCK");
 
+        var stockById = validStocks.ToDictionary(s => s.Id);
+
+        // Si el motivo de uso es Operación, todo ítem de categoría Combustible requiere equipo operativo
+        if (request.ReasonUse == ReasonUse.Operation)
+        {
+            var missingEquipmentItems = request.Items
+                .Where(item =>
+                {
+                    var s = stockById[item.ProductStockId];
+                    var effectiveEquipmentId = item.EquipmentId ?? request.EquipmentId;
+                    return IsFuelCategory(s.CategoryName, s.CategoryCode) && !effectiveEquipmentId.HasValue;
+                })
+                .Select(item => stockById[item.ProductStockId].Name)
+                .Distinct()
+                .ToList();
+
+            if (missingEquipmentItems.Count > 0)
+                return _errorManager.ThrowBadRequest<string>(
+                    $"El equipo operativo es obligatorio para combustible en uso operativo: {string.Join(", ", missingEquipmentItems)}.",
+                    "ERP:SUPPLY_ITEM_EQUIPMENT_REQUIRED");
+        }
+
+        // Validar todos los equipos referenciados (en cabecera o por ítem)
+        var equipmentIds = request.Items
+            .Select(i => i.EquipmentId)
+            .Append(request.EquipmentId)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+
+        if (equipmentIds.Count > 0)
+        {
+            var equipments = await _unitOfWork.Equipments.Entities
+                .AsNoTracking()
+                .Where(e => equipmentIds.Contains(e.Id) && e.DeletedAt == null)
+                .Select(e => new { e.Id, e.BranchId, e.Status, e.Code })
+                .ToListAsync(ct);
+
+            if (equipments.Count != equipmentIds.Count)
+                return _errorManager.ThrowBadRequest<string>("Uno o más equipos seleccionados no existen.", "ERP:EQUIPMENT_NOT_FOUND");
+
+            if (equipments.Any(e => e.BranchId != branchId))
+                return _errorManager.ThrowBadRequest<string>("Uno o más equipos no pertenecen a la sucursal del usuario.", "ERP:EQUIPMENT_BRANCH_MISMATCH");
+
+            var inactiveEquipments = equipments
+                .Where(e => e.Status is EquipmentStatus.OutOfService or EquipmentStatus.Retired)
+                .Select(e => e.Code)
+                .ToList();
+
+            if (inactiveEquipments.Count > 0)
+                return _errorManager.ThrowBadRequest<string>(
+                    $"Los siguientes equipos están fuera de servicio o retirados: {string.Join(", ", inactiveEquipments)}.",
+                    "ERP:EQUIPMENT_INACTIVE");
+        }
+
         return null;
+    }
+
+    private static bool IsFuelCategory(string? categoryName, string? categoryCode)
+    {
+        var combined = $"{categoryName} {categoryCode}".ToLowerInvariant();
+        return combined.Contains("combustible") || combined.Contains("fuel") || combined.Contains("diesel") || combined.Contains("diésel") || combined.Contains("gasolina");
     }
 }

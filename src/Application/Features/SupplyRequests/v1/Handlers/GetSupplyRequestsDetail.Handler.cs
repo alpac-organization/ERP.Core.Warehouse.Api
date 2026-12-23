@@ -41,6 +41,12 @@ public class GetSupplyRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManage
             .Include(sr => sr.SupplyRequestItems)
                 .ThenInclude(sri => sri.ProductStock)
                     .ThenInclude(ps => ps.CostCenter)
+            .Include(sr => sr.SupplyRequestItems)
+                .ThenInclude(sri => sri.Equipment)
+                    .ThenInclude(e => e!.EquipmentType)
+            .Include(sr => sr.SupplyRequestItems)
+                .ThenInclude(sri => sri.Equipment)
+                    .ThenInclude(e => e!.FuelTypes)
             .Where(sr => sr.Id == request.SupplyRequestId && sr.DeletedAt == null)
             .FirstOrDefaultAsync(ct);
 

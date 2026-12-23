@@ -167,7 +167,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 return await RegisterReturnInventoryEntryAsync(inventoryEntry, request, cancellationToken);
             }
 
-            if (inventoryEntry.EntryType == EntryType.InventoryAdjustment)
+            var isInventoryAdjustment = await _unitOfWork.InventoryAdjustmentRequests.Entities
+                .AsNoTracking()
+                .AnyAsync(adj => adj.InventoryEntryId == inventoryEntry.Id && adj.DeletedAt == null, cancellationToken);
+
+            if (isInventoryAdjustment)
             {
                 return await RegisterAdjustmentInventoryEntryAsync(inventoryEntry, request, cancellationToken);
             }
@@ -185,7 +189,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             if (purchaseOrder is not null &&
                 (purchaseRequest is null ||
                  purchaseRequest.RequestType != PurchaseRequestType.Requisition ||
-                 purchaseRequest.Destination != DestinationRequest.ServiceOrder))
+                 purchaseRequest.Destination != DestinationRequest.Operational))
             {
                 return _errorManager.ThrowBadRequest<InventoryEntryDto>(
                     "Solo las órdenes de compra de requisiciones operacionales pueden dar entrada a inventario.",
