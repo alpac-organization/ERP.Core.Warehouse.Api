@@ -82,7 +82,7 @@ public class GetSupplyRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManage
                 .Where(i =>
                     i.DeletedAt == null &&
                     i.InventoryReturn.DeletedAt == null &&
-                    i.InventoryReturn.InventoryOutputId == output.Id &&
+                    i.InventoryReturn.InventoryOutputRequestId == supplyRequestsDetail.Id &&
                     i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
                     i.InventoryReturn.Status != InventoryReturnStatus.Annulled)
                 .GroupBy(i => i.ProductStockId)

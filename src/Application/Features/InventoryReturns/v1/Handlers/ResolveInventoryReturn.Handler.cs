@@ -32,14 +32,17 @@ public class ResolveInventoryReturnHandler(
                 "ERP:INVALID_ACCESS");
 
         var entity = await _unitOfWork.InventoryReturns.Entities
+            .Include(r => r.InventoryOutputRequest)
+                .ThenInclude(req => req.InventoryOutput)
             .Include(r => r.Branch)
             .Include(r => r.CostCenter)
             .Include(r => r.ApprovedByUser)
             .Include(r => r.Items)
-                .ThenInclude(i => i.UnitMeasure)
-            .Include(r => r.Items)
                 .ThenInclude(i => i.ProductStock)
                     .ThenInclude(ps => ps.Product)
+            .Include(r => r.Items)
+                .ThenInclude(i => i.ProductStock)
+                    .ThenInclude(ps => ps.UnitMeasure)
             .Where(r =>
                 r.Id == request.InventoryReturnId &&
                 r.DeletedAt == null &&
@@ -104,7 +107,7 @@ public class ResolveInventoryReturnHandler(
 
         var entryAdditionalData = new PurchaseOrderEntryAdditionalData
         {
-            PurchaseOrderId = entity.PurchaseOrderId,
+            PurchaseOrderId = null,
             ProcessedByUserId = entity.ApprovedByUserId ?? request.UserId,
             ProcessedByUserName = entity.ApprovedByUser?.Fullname ?? access.User.Fullname,
             EvidenceImages = ExtractEvidenceImages(entity.AdditionalData),
@@ -123,7 +126,7 @@ public class ResolveInventoryReturnHandler(
             EntryStatus = EntryStatus.ApprovedEntry,
             WorkAreaId = entity.WorkAreaId,
             BranchId = entity.BranchId,
-            PurchaseOrderId = entity.PurchaseOrderId,
+            PurchaseOrderId = null,
             InventoryReturnId = entity.Id
         };
 
@@ -165,9 +168,9 @@ public class ResolveInventoryReturnHandler(
                 UnitPrice = unitCost,
                 OriginalCurrency = Currency.NIO,
                 OriginalUnitPrice = Math.Round(unitCost, 2, MidpointRounding.AwayFromZero),
-                UnitMeasureId = item.UnitMeasureId,
-                UnitMeasureName = item.UnitMeasure?.Name,
-                UnitMeasureSymbol = item.UnitMeasure?.Symbol,
+                UnitMeasureId = stock.UnitMeasureId,
+                UnitMeasureName = stock.UnitMeasure?.Name,
+                UnitMeasureSymbol = stock.UnitMeasure?.Symbol,
                 CostCenterId = entity.CostCenterId,
                 CostCenterName = entity.CostCenter?.CostCenterName,
                 CostCenterCode = entity.CostCenter?.CostCenterCode,
@@ -202,7 +205,7 @@ public class ResolveInventoryReturnHandler(
                 WorkAreaId = entity.WorkAreaId,
                 CostCenterId = entity.CostCenterId,
                 InventoryEntryId = inventoryEntry.Id,
-                InventoryOutputId = entity.InventoryOutputId
+                InventoryOutputId = entity.InventoryOutputRequest?.InventoryOutput?.Id
             };
 
             await _unitOfWork.Kardex.RegisterKardexMovement(returnKardex);
@@ -238,7 +241,7 @@ public class ResolveInventoryReturnHandler(
                     WorkAreaId = entity.WorkAreaId,
                     CostCenterId = entity.CostCenterId,
                     InventoryEntryId = inventoryEntry.Id,
-                    InventoryOutputId = entity.InventoryOutputId
+                    InventoryOutputId = entity.InventoryOutputRequest?.InventoryOutput?.Id
                 };
 
                 await _unitOfWork.Kardex.RegisterKardexMovement(exitKardex);

@@ -64,24 +64,24 @@ public class GetInventoryOutputsHandler(IUnitOfWork unitOfWork, IErrorManager er
 
         if (outputs.Count > 0)
         {
-            var outputIds = outputs.Select(o => o.Id).ToList();
-            var returnsByOutput = await _unitOfWork.InventoryReturns.Entities
+            var requestIds = outputs.Select(o => o.InventoryOutputRequestId).Distinct().ToList();
+            var returnsByRequest = await _unitOfWork.InventoryReturns.Entities
                 .AsNoTracking()
                 .Where(r =>
                     r.DeletedAt == null &&
-                    outputIds.Contains(r.InventoryOutputId) &&
+                    requestIds.Contains(r.InventoryOutputRequestId) &&
                     r.Status != InventoryReturnStatus.Rejected &&
                     r.Status != InventoryReturnStatus.Annulled)
                 .Select(r => new
                 {
-                    r.InventoryOutputId,
+                    r.InventoryOutputRequestId,
                     r.CreatedAt,
                     ReturnedQty = r.Items.Where(i => i.DeletedAt == null).Sum(i => i.ReturnedQuantity)
                 })
                 .ToListAsync(ct);
 
-            var returnsLookup = returnsByOutput
-                .GroupBy(r => r.InventoryOutputId)
+            var returnsLookup = returnsByRequest
+                .GroupBy(r => r.InventoryOutputRequestId)
                 .ToDictionary(
                     g => g.Key,
                     g => (
@@ -102,7 +102,7 @@ public class GetInventoryOutputsHandler(IUnitOfWork unitOfWork, IErrorManager er
                     .Where(i => i.IsActive && i.DeletedAt == null)
                     .Sum(i => i.RequestedQuantity) ?? 0m;
 
-                var returnInfo = returnsLookup.GetValueOrDefault(dto.InventoryOutputId);
+                var returnInfo = returnsLookup.GetValueOrDefault(entity.InventoryOutputRequestId);
                 dto.TotalDispatchedQuantity = totalDispatched;
                 dto.TotalReturnedQuantity = returnInfo.TotalReturned;
                 dto.TotalUsedQuantity = Math.Max(0m, totalDispatched - returnInfo.TotalReturned);

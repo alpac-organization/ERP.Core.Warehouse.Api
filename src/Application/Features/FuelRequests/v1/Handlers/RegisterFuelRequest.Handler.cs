@@ -141,13 +141,32 @@ public class RegisterFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager e
 
         if (equipment.BranchId != branchId) return _errorManager.ThrowBadRequest<string>("El equipo no pertenece a la sucursal del usuario.", "ERP:EQUIPMENT_BRANCH_MISMATCH");
 
+        if (equipment.TankCapacityLiters is > 0 && request.RequestedQuantity > equipment.TankCapacityLiters.Value)
+            return _errorManager.ThrowBadRequest<string>(
+                $"La cantidad solicitada ({request.RequestedQuantity}) supera la capacidad máxima del tanque del equipo ({equipment.TankCapacityLiters.Value}).",
+                "ERP:TANK_CAPACITY_EXCEEDED");
+
         if (equipment.EquipmentType is not null)
         {
-            if (equipment.EquipmentType.TracksOdometer && !request.Mileage.HasValue)
-                return _errorManager.ThrowBadRequest<string>("El kilometraje es obligatorio para este tipo de equipo.", "ERP:EQUIPMENT_MILEAGE_REQUIRED");
-
-            if (equipment.EquipmentType.TracksHourmeter && !request.EngineHours.HasValue)
-                return _errorManager.ThrowBadRequest<string>("El horómetro (horas motor) es obligatorio para este tipo de equipo.", "ERP:EQUIPMENT_ENGINE_HOURS_REQUIRED");
+            if (equipment.EquipmentType.TracksOdometer && equipment.EquipmentType.TracksHourmeter)
+            {
+                if (!request.Mileage.HasValue && !request.EngineHours.HasValue)
+                    return _errorManager.ThrowBadRequest<string>(
+                        "Debe indicar el kilometraje o el horómetro (horas motor) del equipo.",
+                        "ERP:EQUIPMENT_METER_REQUIRED");
+            }
+            else if (equipment.EquipmentType.TracksOdometer && !request.Mileage.HasValue)
+            {
+                return _errorManager.ThrowBadRequest<string>(
+                    "El kilometraje es obligatorio para este tipo de equipo.",
+                    "ERP:EQUIPMENT_MILEAGE_REQUIRED");
+            }
+            else if (equipment.EquipmentType.TracksHourmeter && !request.EngineHours.HasValue)
+            {
+                return _errorManager.ThrowBadRequest<string>(
+                    "El horómetro (horas motor) es obligatorio para este tipo de equipo.",
+                    "ERP:EQUIPMENT_ENGINE_HOURS_REQUIRED");
+            }
         }
 
         return null;

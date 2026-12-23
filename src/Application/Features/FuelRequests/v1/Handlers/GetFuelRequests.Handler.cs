@@ -43,6 +43,7 @@ public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorM
         var fuelRequests = await fuelRequestsQuery
             .Include(fr => fr.User)
             .Include(fr => fr.WorkArea)
+            .Include(fr => fr.CostCenter)
             .Include(fr => fr.Items)
                 .ThenInclude(i => i.Equipment)
             .Include(fr => fr.Items)
@@ -65,18 +66,18 @@ public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorM
 
         if (dispatchedOutputs.Count > 0)
         {
-            var outputIds = dispatchedOutputs.Select(fr => fr.InventoryOutput!.Id).ToList();
-            var returnedByOutput = await _unitOfWork.InventoryReturnItems.Entities
+            var requestIds = dispatchedOutputs.Select(fr => fr.Id).ToList();
+            var returnedByRequest = await _unitOfWork.InventoryReturnItems.Entities
                 .AsNoTracking()
                 .Where(i =>
                     i.DeletedAt == null &&
                     i.InventoryReturn.DeletedAt == null &&
-                    outputIds.Contains(i.InventoryReturn.InventoryOutputId) &&
+                    requestIds.Contains(i.InventoryReturn.InventoryOutputRequestId) &&
                     i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
                     i.InventoryReturn.Status != InventoryReturnStatus.Annulled)
-                .GroupBy(i => i.InventoryReturn.InventoryOutputId)
-                .Select(g => new { OutputId = g.Key, Total = g.Sum(x => x.ReturnedQuantity) })
-                .ToDictionaryAsync(x => x.OutputId, x => x.Total, ct);
+                .GroupBy(i => i.InventoryReturn.InventoryOutputRequestId)
+                .Select(g => new { RequestId = g.Key, Total = g.Sum(x => x.ReturnedQuantity) })
+                .ToDictionaryAsync(x => x.RequestId, x => x.Total, ct);
 
             var isAdmin = access.Role?.RoleType == RoleType.Administrator;
             var entityById = fuelRequests.ToDictionary(fr => fr.Id);
@@ -90,7 +91,7 @@ public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorM
                 var totalDispatched = fr.Items
                     .Where(i => i.IsActive && i.DeletedAt == null)
                     .Sum(i => i.RequestedQuantity);
-                var totalReturned = returnedByOutput.GetValueOrDefault(fr.InventoryOutput.Id, 0m);
+                var totalReturned = returnedByRequest.GetValueOrDefault(fr.Id, 0m);
                 dto.CanGenerateReturn = totalDispatched > totalReturned;
             }
         }

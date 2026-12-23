@@ -90,7 +90,7 @@ public class GetFuelRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManager 
                     i.DeletedAt == null &&
                     i.ProductStockId == firstItem.ProductStockId &&
                     i.InventoryReturn.DeletedAt == null &&
-                    i.InventoryReturn.InventoryOutputId == output.Id &&
+                    i.InventoryReturn.InventoryOutputRequestId == fuelRequestDetail.Id &&
                     i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
                     i.InventoryReturn.Status != InventoryReturnStatus.Annulled)
                 .SumAsync(i => (decimal?)i.ReturnedQuantity, ct) ?? 0m;

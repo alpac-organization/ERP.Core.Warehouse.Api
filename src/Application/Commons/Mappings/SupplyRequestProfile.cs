@@ -22,6 +22,7 @@ public class SupplyRequestsProfile : Profile
             .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src => src.User.Email))
             .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl))
             .ForMember(dest => dest.WorkAreaName, opt => opt.MapFrom(src => src.WorkArea.WorkAreaName))
+            .ForMember(dest => dest.CostCenterName, opt => opt.MapFrom(src => src.CostCenter != null ? src.CostCenter.CostCenterName : null))
             .ForMember(dest => dest.ItemsCount, opt => opt.MapFrom(src => src.Items.Count))
             .ForMember(dest => dest.WarehouseCode, opt => opt.MapFrom(src => src.Warehouse != null ? src.Warehouse.Code : null))
             .ForMember(dest => dest.ReasonUse, opt => opt.MapFrom(src => src.ReasonUse));

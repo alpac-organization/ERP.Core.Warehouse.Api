@@ -15,6 +15,7 @@ public class GetSupplyRequestDto
     public string? RequestedByUserEmail { get; set; }
     public string? RequestedByUserPictureUrl { get; set; }
     public string WorkAreaName { get; set; } = null!;
+    public string? CostCenterName { get; set; }
     public string WarehouseCode { get; set; } = null!;
     public DateTime CreatedAt { get; set; }
 
