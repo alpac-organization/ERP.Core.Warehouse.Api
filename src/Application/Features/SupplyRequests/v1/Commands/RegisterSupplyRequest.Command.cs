@@ -16,6 +16,9 @@ public class RegisterSupplyRequestItem
 {
     public Guid ProductStockId { get; set; }
     public decimal Amount { get; set; }
+    public Guid? EquipmentId { get; set; }
+    public decimal? MileageKm { get; set; }
+    public decimal? EngineHours { get; set; }
 }
 
 // ============================================================

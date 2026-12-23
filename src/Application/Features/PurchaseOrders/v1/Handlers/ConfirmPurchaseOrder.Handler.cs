@@ -239,9 +239,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     }
 
                     var requiresInventoryEntry =
-                        parentRequest.RequestType == PurchaseRequestType.Requisition &&
-                        parentRequest.Destination == DestinationRequest.ServiceOrder &&
-                        processedOrderItems.Count > 0 &&
+                        parentRequest.RequestType == PurchaseRequestType.Requisition
+                        && parentRequest.Destination == DestinationRequest.Operational
+                        && processedOrderItems.Count > 0 &&
                         processedOrderItems.All(item =>
                             item.Product is not null &&
                             item.Product.DeletedAt == null &&

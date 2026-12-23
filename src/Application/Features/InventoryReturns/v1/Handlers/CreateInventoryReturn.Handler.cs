@@ -39,11 +39,9 @@ public class CreateInventoryReturnHandler(
 
         var output = await _unitOfWork.InventoryOutputs.Entities
             .Include(o => o.Branch)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.SupplyRequestItems)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.Items)
                     .ThenInclude(i => i.ProductStock)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.ProductStock)
             .Include(o => o.KardexMovements)
             .Where(o =>
                 o.Id == request.InventoryOutputId &&
@@ -61,7 +59,7 @@ public class CreateInventoryReturnHandler(
                 "Solo se pueden registrar devoluciones de salidas despachadas.",
                 "ERP:INVENTORY_OUTPUT_NOT_DISPATCHED");
 
-        var originalRequesterId = output.SupplyRequest?.RequestedByUserId ?? output.FuelRequest?.RequestedByUserId;
+        var originalRequesterId = output.InventoryOutputRequest?.RequestedByUserId;
         var isAdministrator = access.Role?.RoleType == RoleType.Administrator;
         if (!isAdministrator && originalRequesterId != request.UserId)
             return _errorManager.ThrowUnauthorized<Guid>(
@@ -69,21 +67,15 @@ public class CreateInventoryReturnHandler(
                 "ERP:INVENTORY_RETURN_ONLY_REQUESTER");
 
         var dispatchedByStock = new Dictionary<Guid, (decimal Quantity, ProductStock Stock)>();
-        if (output.SupplyRequest is not null)
+        if (output.InventoryOutputRequest is not null)
         {
-            foreach (var item in output.SupplyRequest.SupplyRequestItems.Where(i => i.IsActive && i.DeletedAt == null))
+            foreach (var item in output.InventoryOutputRequest.Items.Where(i => i.IsActive && i.DeletedAt == null))
             {
                 if (dispatchedByStock.TryGetValue(item.ProductStockId, out var existing))
-                    dispatchedByStock[item.ProductStockId] = (existing.Quantity + item.Amount, existing.Stock);
+                    dispatchedByStock[item.ProductStockId] = (existing.Quantity + item.RequestedQuantity, existing.Stock);
                 else
-                    dispatchedByStock[item.ProductStockId] = (item.Amount, item.ProductStock);
+                    dispatchedByStock[item.ProductStockId] = (item.RequestedQuantity, item.ProductStock);
             }
-        }
-        else if (output.FuelRequest is not null)
-        {
-            dispatchedByStock[output.FuelRequest.ProductStockId] = (
-                output.FuelRequest.RequestedQuantity,
-                output.FuelRequest.ProductStock);
         }
 
         if (dispatchedByStock.Count == 0)
@@ -96,7 +88,7 @@ public class CreateInventoryReturnHandler(
             .Where(i =>
                 i.DeletedAt == null &&
                 i.InventoryReturn.DeletedAt == null &&
-                i.InventoryReturn.InventoryOutputId == output.Id &&
+                i.InventoryReturn.InventoryOutputRequestId == output.InventoryOutputRequestId &&
                 i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
                 i.InventoryReturn.Status != InventoryReturnStatus.Annulled)
             .GroupBy(i => i.ProductStockId)
@@ -153,7 +145,6 @@ public class CreateInventoryReturnHandler(
             {
                 Id = Guid.NewGuid(),
                 ProductStockId = itemInput.ProductStockId,
-                UnitMeasureId = dispatchedInfo.Stock.UnitMeasureId,
                 DispatchedQuantity = dispatchedInfo.Quantity,
                 ReturnedQuantity = itemInput.ReturnedQuantity,
                 UnitCost = unitCost,
@@ -183,7 +174,6 @@ public class CreateInventoryReturnHandler(
         };
 
         var returnId = Guid.NewGuid();
-        var warehouseId = output.SupplyRequest?.WarehouseId ?? output.FuelRequest?.WarehouseId;
         var branchCode = (output.Branch?.BranchCode ?? string.Empty).Trim().ToUpperInvariant();
         var prefix = string.IsNullOrWhiteSpace(branchCode) ? "DEV-" : $"DEV-{branchCode}-";
 
@@ -215,12 +205,10 @@ public class CreateInventoryReturnHandler(
                 Status = InventoryReturnStatus.PendingApproval,
                 Observations = request.Observations?.Trim(),
                 AdditionalData = JsonSerializer.Serialize(additionalData),
-                InventoryOutputId = output.Id,
+                InventoryOutputRequestId = output.InventoryOutputRequestId,
                 BranchId = output.BranchId,
                 WorkAreaId = output.WorkAreaId,
                 CostCenterId = output.CostCenterId,
-                WarehouseId = warehouseId,
-                PurchaseOrderId = request.PurchaseOrderId,
                 RequestedByUserId = request.UserId,
                 Items = returnItems
             };

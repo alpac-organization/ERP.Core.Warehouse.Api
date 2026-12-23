@@ -85,23 +85,14 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Handler
                 .Include(k => k.InventoryOutput)
                     .ThenInclude(output => output!.User)
                 .Include(k => k.InventoryOutput)
-                    .ThenInclude(output => output!.SupplyRequest)
-                        .ThenInclude(sr => sr.User)
+                    .ThenInclude(output => output!.InventoryOutputRequest)
+                        .ThenInclude(r => r.User)
                 .Include(k => k.InventoryOutput)
-                    .ThenInclude(output => output!.SupplyRequest)
-                        .ThenInclude(sr => sr.WorkArea)
+                    .ThenInclude(output => output!.InventoryOutputRequest)
+                        .ThenInclude(r => r.WorkArea)
                 .Include(k => k.InventoryOutput)
-                    .ThenInclude(output => output!.SupplyRequest)
-                        .ThenInclude(sr => sr.CostCenter)
-                .Include(k => k.InventoryOutput)
-                    .ThenInclude(output => output!.FuelRequest)
-                        .ThenInclude(fr => fr.User)
-                .Include(k => k.InventoryOutput)
-                    .ThenInclude(output => output!.FuelRequest)
-                        .ThenInclude(fr => fr.WorkArea)
-                .Include(k => k.InventoryOutput)
-                    .ThenInclude(output => output!.FuelRequest)
-                        .ThenInclude(fr => fr.CostCenter)
+                    .ThenInclude(output => output!.InventoryOutputRequest)
+                        .ThenInclude(r => r.CostCenter)
                 .Where(k => k.Id == request.KardexId && k.DeletedAt == null);
 
             if (isAdministrator)
@@ -170,9 +161,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Handler
             }
 
             // Resolve who approved the SupplyRequest / FuelRequest (chief)
-            var outputApprovedChiefId =
-                kardex.InventoryOutput?.SupplyRequest?.ApprovedByUserChiefId
-                ?? kardex.InventoryOutput?.FuelRequest?.ApprovedByUserChiefId;
+            var outputApprovedChiefId = kardex.InventoryOutput?.InventoryOutputRequest?.ApprovedByUserChiefId;
 
             if (outputApprovedChiefId is Guid chiefUserId)
             {

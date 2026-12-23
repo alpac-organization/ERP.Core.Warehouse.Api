@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Inventory;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
@@ -21,14 +22,13 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
 
         var entity = await _unitOfWork.InventoryReturns.Entities
             .AsNoTracking()
-            .Include(r => r.InventoryOutput)
-                .ThenInclude(o => o.SupplyRequest)
-            .Include(r => r.InventoryOutput)
-                .ThenInclude(o => o.FuelRequest)
+            .Include(r => r.InventoryOutputRequest)
+                .ThenInclude(req => req.InventoryOutput)
+            .Include(r => r.InventoryOutputRequest)
+                .ThenInclude(req => req.Warehouse)
             .Include(r => r.Branch)
             .Include(r => r.WorkArea)
             .Include(r => r.CostCenter)
-            .Include(r => r.Warehouse)
             .Include(r => r.RequestedByUser)
             .Include(r => r.ApprovedByUser)
             .Include(r => r.ReceivedByUser)
@@ -38,7 +38,8 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
                 .ThenInclude(i => i.ProductStock)
                     .ThenInclude(ps => ps.Product)
             .Include(r => r.Items)
-                .ThenInclude(i => i.UnitMeasure)
+                .ThenInclude(i => i.ProductStock)
+                    .ThenInclude(ps => ps.UnitMeasure)
             .Where(r =>
                 r.Id == request.InventoryReturnId &&
                 r.DeletedAt == null &&
@@ -75,14 +76,10 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
         {
             InventoryReturnId = entity.Id,
             Code = entity.Code,
-            InventoryOutputId = entity.InventoryOutputId,
-            OutputCode = entity.InventoryOutput.Code,
-            RequestCode = entity.InventoryOutput.SupplyRequest?.Code ?? entity.InventoryOutput.FuelRequest?.Code,
-            RequestType = entity.InventoryOutput.SupplyRequestId.HasValue
-                ? "Supply"
-                : entity.InventoryOutput.FuelRequestId.HasValue
-                    ? "Fuel"
-                    : null,
+            InventoryOutputId = entity.InventoryOutputRequest.InventoryOutput?.Id ?? Guid.Empty,
+            OutputCode = entity.InventoryOutputRequest.InventoryOutput?.Code ?? string.Empty,
+            RequestCode = entity.InventoryOutputRequest.Code,
+            RequestType = entity.InventoryOutputRequest.RequestType == OutputRequestType.Fuel ? "Fuel" : "Supply",
             Reason = entity.Reason,
             Status = entity.Status,
             ResolutionType = entity.ResolutionType,
@@ -97,9 +94,9 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
             WorkAreaName = entity.WorkArea.WorkAreaName ?? string.Empty,
             CostCenterId = entity.CostCenterId,
             CostCenterName = entity.CostCenter.CostCenterName ?? string.Empty,
-            WarehouseId = entity.WarehouseId,
-            WarehouseName = entity.Warehouse?.Code,
-            PurchaseOrderId = entity.PurchaseOrderId,
+            WarehouseId = entity.InventoryOutputRequest.WarehouseId,
+            WarehouseName = entity.InventoryOutputRequest.Warehouse?.Code,
+            PurchaseOrderId = null,
             RequestedByUserName = entity.RequestedByUser.Fullname ?? string.Empty,
             RequestedByUserEmail = entity.RequestedByUser.Email,
             RequestedByUserPictureUrl = entity.RequestedByUser.PictureUrl,
@@ -125,9 +122,9 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
                     ProductId = i.ProductStock.ProductId,
                     ProductCode = i.ProductStock.Product.Code ?? string.Empty,
                     ProductName = i.ProductStock.Product.ProductName ?? string.Empty,
-                    UnitMeasureId = i.UnitMeasureId,
-                    UnitMeasureName = i.UnitMeasure.Name ?? string.Empty,
-                    UnitMeasureSymbol = i.UnitMeasure.Symbol ?? string.Empty,
+                    UnitMeasureId = i.ProductStock.UnitMeasureId,
+                    UnitMeasureName = i.ProductStock.UnitMeasure?.Name ?? string.Empty,
+                    UnitMeasureSymbol = i.ProductStock.UnitMeasure?.Symbol ?? string.Empty,
                     DispatchedQuantity = i.DispatchedQuantity,
                     ReturnedQuantity = i.ReturnedQuantity,
                     UnitCost = i.UnitCost,

@@ -70,30 +70,5 @@ namespace ERP.Core.Warehouse.Api.Controllers.ServiceOrders
 
             return Ok();
         }
-
-
-        [Tags("Ordenes de servicios")]
-        [HttpGet("companies/{company_id}/modules/{module_code}/operational-orders/{operational_order_id}/services-orders/{service_order_id}/requisitions")]
-        [ProducesResponseType(typeof(PagedResponse<ServiceOrderRequisitionDto>), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<PagedResponse<ServiceOrderRequisitionDto>> GetServiceOrderRequisitionsAsync([FromRoute] Guid company_id, [FromRoute] string module_code, [FromRoute] Guid operational_order_id, [FromRoute] Guid service_order_id,
-            [FromQuery] int page_size   = 10,
-            [FromQuery] int page_number = 1
-        )
-        {
-            var userIdStr = HttpContext.Items["UserId"] as string;
-
-            return await _mediator.Send(new GetServiceOrderRequisitionsQuery()
-            {
-                CompanyId = company_id,
-                UserId = Guid.Parse(userIdStr ?? ""),
-                ModuleCode = module_code,
-                OperationalOrderId = operational_order_id,
-                ServiceOrderId = service_order_id,
-                PageSize = page_size,
-                PageNumber = page_number
-            });
-        }         
     }
 }

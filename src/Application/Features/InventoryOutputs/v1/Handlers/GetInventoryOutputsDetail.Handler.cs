@@ -36,62 +36,35 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             .Include(o => o.Branch)
             .Include(o => o.WorkArea)
             .Include(o => o.CostCenter)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.User)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.Customer)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.Equipment)
-                    .ThenInclude(e => e!.EquipmentType)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.Equipment)
-                    .ThenInclude(e => e!.FuelTypes)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.WorkArea)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.CostCenter)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.Branch)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.Warehouse)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.OperationalOrder)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.SupplyRequestItems)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.User)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.Customer)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.WorkArea)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.CostCenter)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.Branch)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.Warehouse)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.Items)
+                    .ThenInclude(item => item.Equipment)
+                        .ThenInclude(e => e!.EquipmentType)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.Items)
+                    .ThenInclude(item => item.Equipment)
+                        .ThenInclude(e => e!.FuelTypes)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.Items)
                     .ThenInclude(item => item.ProductStock)
                         .ThenInclude(stock => stock.Product)
                             .ThenInclude(product => product.UnitMeasure)
-            .Include(o => o.SupplyRequest)
-                .ThenInclude(s => s.SupplyRequestItems)
+            .Include(o => o.InventoryOutputRequest)
+                .ThenInclude(r => r.Items)
                     .ThenInclude(item => item.ProductStock)
                         .ThenInclude(stock => stock.UnitMeasure)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.User)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.WorkArea)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.CostCenter)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.Branch)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.Equipment)
-                    .ThenInclude(e => e.EquipmentType)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.Equipment)
-                    .ThenInclude(e => e.FuelTypes)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.Warehouse)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.ProductStock)
-                    .ThenInclude(stock => stock.Product)
-                        .ThenInclude(product => product.UnitMeasure)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.ProductStock)
-                    .ThenInclude(stock => stock.UnitMeasure)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.UnitMeasure)
-            .Include(o => o.FuelRequest)
-                .ThenInclude(f => f.Customer)
             .Include(o => o.ReasonsInventoryRemoval)
             .Where(o => o.Id == request.InventoryOutputId && o.DeletedAt == null)
             .Where(o => o.Branch.CompanyId == request.CompanyId);
@@ -117,26 +90,25 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
         detail.Observations = InventoryOutputEvidenceHelper.ExtractObservations(output.Observations);
         detail.EvidenceImages = InventoryOutputEvidenceHelper.ExtractEvidenceImages(output.Observations);
 
-        var stockEntities = new List<ERP.Core.Database.Domain.Entities.Inventory.ProductStock>();
-        if (output.FuelRequest?.ProductStock != null)
-        {
-            stockEntities.Add(output.FuelRequest.ProductStock);
-        }
-        else if (output.SupplyRequest?.SupplyRequestItems.Any(item => item.ProductStock != null) == true)
-        {
-            stockEntities.AddRange(output.SupplyRequest.SupplyRequestItems
-                .Where(item => item.ProductStock != null)
-                .GroupBy(item => item.ProductStockId)
-                .Select(group => group.First().ProductStock!));
-        }
+        var outputReq = output.InventoryOutputRequest;
+        var activeRequestItems = outputReq?.Items
+            .Where(i => i.IsActive && i.DeletedAt == null)
+            .ToList() ?? [];
+
+        var stockEntities = activeRequestItems
+            .Where(item => item.ProductStock != null)
+            .GroupBy(item => item.ProductStockId)
+            .Select(group => group.First().ProductStock!)
+            .ToList();
 
         var outputReturns = await _unitOfWork.InventoryReturns.Entities
             .AsNoTracking()
             .Include(r => r.RequestedByUser)
             .Include(r => r.ApprovedByUser)
             .Include(r => r.Items)
-                .ThenInclude(i => i.UnitMeasure)
-            .Where(r => r.InventoryOutputId == output.Id && r.DeletedAt == null)
+                .ThenInclude(i => i.ProductStock)
+                    .ThenInclude(ps => ps.UnitMeasure)
+            .Where(r => r.InventoryOutputRequestId == output.InventoryOutputRequestId && r.DeletedAt == null)
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync(ct);
 
@@ -146,30 +118,20 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             .GroupBy(i => i.ProductStockId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.ReturnedQuantity));
 
-        var dispatchedByStock = new Dictionary<Guid, decimal>();
-        if (output.FuelRequest?.ProductStock != null)
-        {
-            dispatchedByStock[output.FuelRequest.ProductStockId] = output.FuelRequest.RequestedQuantity;
-        }
-        else if (output.SupplyRequest?.SupplyRequestItems != null)
-        {
-            foreach (var item in output.SupplyRequest.SupplyRequestItems.Where(i => i.IsActive && i.DeletedAt == null))
-            {
-                dispatchedByStock[item.ProductStockId] =
-                    dispatchedByStock.GetValueOrDefault(item.ProductStockId) + item.Amount;
-            }
-        }
+        var dispatchedByStock = activeRequestItems
+            .GroupBy(i => i.ProductStockId)
+            .ToDictionary(g => g.Key, g => g.Sum(i => i.RequestedQuantity));
 
         detail.Returns = [.. outputReturns.Select(r =>
         {
             var activeItems = r.Items.Where(i => i.DeletedAt == null).ToList();
             var distinctUnitNames = activeItems
-                .Select(i => i.UnitMeasure?.Name)
+                .Select(i => i.ProductStock?.UnitMeasure?.Name)
                 .Where(n => !string.IsNullOrWhiteSpace(n))
                 .Distinct()
                 .ToList();
             var distinctUnitSymbols = activeItems
-                .Select(i => i.UnitMeasure?.Symbol)
+                .Select(i => i.ProductStock?.UnitMeasure?.Symbol)
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Distinct()
                 .ToList();
@@ -242,82 +204,71 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             detail.DispatchedByUserPictureUrl = dispatchUser?.PictureUrl;
         }
 
-        var requestingUser = output.SupplyRequest?.User ?? output.FuelRequest?.User;
-        detail.RequestedByUserEmail = requestingUser?.Email;
-        detail.RequestedByUserPictureUrl = requestingUser?.PictureUrl;
-        detail.ApprovedAt = output.CreatedAt;
+        detail.RequestedByUserEmail = outputReq?.User?.Email;
+        detail.RequestedByUserPictureUrl = outputReq?.User?.PictureUrl;
+        detail.ApprovedAt = outputReq?.ApprovedAt ?? output.CreatedAt;
 
-        if (detail.SupplyRequestDetail is not null && output.SupplyRequest != null)
+        if (outputReq is not null)
         {
-            var approvedBy = output.SupplyRequest.ApprovedByUserChiefId.HasValue
+            var approvedBy = outputReq.ApprovedByUserChiefId.HasValue
                 ? await _unitOfWork.Users.Entities
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(u => u.Id == output.SupplyRequest.ApprovedByUserChiefId.Value, ct)
+                    .FirstOrDefaultAsync(u => u.Id == outputReq.ApprovedByUserChiefId.Value, ct)
                 : null;
 
-            var annulledBy = output.SupplyRequest.AnnulledByUserChiefId.HasValue
+            var annulledBy = outputReq.AnnulledByUserChiefId.HasValue
                 ? await _unitOfWork.Users.Entities
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(u => u.Id == output.SupplyRequest.AnnulledByUserChiefId.Value, ct)
+                    .FirstOrDefaultAsync(u => u.Id == outputReq.AnnulledByUserChiefId.Value, ct)
                 : null;
 
-            detail.SupplyRequestDetail.ApprovedByUserChiefName = approvedBy?.Fullname;
-            detail.SupplyRequestDetail.AnnulledByUserChiefName = annulledBy?.Fullname;
             detail.ApprovedByUserEmail = approvedBy?.Email;
             detail.ApprovedByUserPictureUrl = approvedBy?.PictureUrl;
 
-            detail.SupplyRequestDetail.EquipmentInformation = output.SupplyRequest.Equipment is null
-                ? null
-                : mapper.Map<EquipmentInformation>(output.SupplyRequest.Equipment);
+            var firstEquipment = activeRequestItems.Select(i => i.Equipment).FirstOrDefault(e => e != null);
 
-            detail.SupplyRequestDetail.CustomerInformation = output.SupplyRequest.Customer is null
-                ? null
-                : mapper.Map<CustomerInformation>(output.SupplyRequest.Customer);
+            if (detail.SupplyRequestDetail is not null)
+            {
+                detail.SupplyRequestDetail.ApprovedByUserChiefName = approvedBy?.Fullname;
+                detail.SupplyRequestDetail.AnnulledByUserChiefName = annulledBy?.Fullname;
+                detail.SupplyRequestDetail.EquipmentInformation = firstEquipment is null
+                    ? null
+                    : mapper.Map<EquipmentInformation>(firstEquipment);
+                detail.SupplyRequestDetail.CustomerInformation = outputReq.Customer is null
+                    ? null
+                    : mapper.Map<CustomerInformation>(outputReq.Customer);
+                detail.SupplyRequestDetail.DucaOrTransportOrder = outputReq.DucaOrTransportOrder;
+            }
 
-            detail.SupplyRequestDetail.DucaOrTransportOrder = output.SupplyRequest.DucaOrTransportOrder;
-        }
+            if (detail.FuelRequestDetail is not null)
+            {
+                detail.FuelRequestDetail.ApprovedByUserChiefName = approvedBy?.Fullname;
+                detail.FuelRequestDetail.AnnulledByUserChiefName = annulledBy?.Fullname;
+                detail.FuelRequestDetail.WarehouseInformation = outputReq.Warehouse is null
+                    ? null!
+                    : mapper.Map<WarehouseInformation>(outputReq.Warehouse);
+                detail.FuelRequestDetail.EquipmentInformation = firstEquipment is null
+                    ? null!
+                    : mapper.Map<EquipmentInformation>(firstEquipment);
+                detail.FuelRequestDetail.CustomerInformation = outputReq.Customer is null
+                    ? null!
+                    : mapper.Map<CustomerInformation>(outputReq.Customer);
 
-        if (detail.FuelRequestDetail is not null && output.FuelRequest != null)
-        {
-            var approvedBy = output.FuelRequest.ApprovedByUserChiefId.HasValue
-                ? await _unitOfWork.Users.Entities
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(u => u.Id == output.FuelRequest.ApprovedByUserChiefId.Value, ct)
-                : null;
+                var firstFuelItem = activeRequestItems.FirstOrDefault();
+                if (firstFuelItem?.EquipmentId is Guid eqId)
+                {
+                    var (previousMileage, previousEngineHours) =
+                        await FuelRequestSharedHelper.GetPreviousFuelRequestReadingsAsync(
+                            _unitOfWork,
+                            eqId,
+                            outputReq.Id,
+                            outputReq.CreatedAt,
+                            ct);
 
-            var annulledBy = output.FuelRequest.AnnulledByUserChiefId.HasValue
-                ? await _unitOfWork.Users.Entities
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(u => u.Id == output.FuelRequest.AnnulledByUserChiefId.Value, ct)
-                : null;
-
-            detail.FuelRequestDetail.ApprovedByUserChiefName = approvedBy?.Fullname;
-            detail.FuelRequestDetail.AnnulledByUserChiefName = annulledBy?.Fullname;
-            detail.ApprovedByUserEmail = approvedBy?.Email;
-            detail.ApprovedByUserPictureUrl = approvedBy?.PictureUrl;
-
-            detail.FuelRequestDetail.WarehouseInformation = output.FuelRequest.Warehouse is null
-                ? null!
-                : mapper.Map<WarehouseInformation>(output.FuelRequest.Warehouse);
-
-            detail.FuelRequestDetail.EquipmentInformation = output.FuelRequest.Equipment is null
-                ? null!
-                : mapper.Map<EquipmentInformation>(output.FuelRequest.Equipment);
-
-            detail.FuelRequestDetail.CustomerInformation = output.FuelRequest.Customer is null
-                ? null!
-                : mapper.Map<CustomerInformation>(output.FuelRequest.Customer);
-
-            var (previousMileage, previousEngineHours) =
-                await FuelRequestSharedHelper.GetPreviousFuelRequestReadingsAsync(
-                    _unitOfWork,
-                    output.FuelRequest.EquipmentId,
-                    output.FuelRequest.Id,
-                    output.FuelRequest.CreatedAt,
-                    ct);
-
-            detail.FuelRequestDetail.PreviousMileage = previousMileage;
-            detail.FuelRequestDetail.PreviousEngineHours = previousEngineHours;
+                    detail.FuelRequestDetail.PreviousMileage = previousMileage;
+                    detail.FuelRequestDetail.PreviousEngineHours = previousEngineHours;
+                }
+            }
         }
 
         return detail;

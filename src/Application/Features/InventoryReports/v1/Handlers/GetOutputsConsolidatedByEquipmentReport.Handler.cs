@@ -65,7 +65,7 @@ public class GetOutputsConsolidatedByEquipmentReportHandler(IUnitOfWork unitOfWo
                             EquipmentId = GetEquipmentId(s),
                             ProductId = GetProductId(s),
                             s.Output.CostCenterId,
-                            CustomerId = s.IsFuel ? s.Output.FuelRequest?.CustomerId : s.Output.SupplyRequest?.CustomerId
+                            CustomerId = s.Output.InventoryOutputRequest?.CustomerId
                         })
                         .Select(group =>
                         {

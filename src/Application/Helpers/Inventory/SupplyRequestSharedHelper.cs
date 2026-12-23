@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Application.Commons.Interfaces;
-using ERP.Core.Database.Domain.Entities.Bases;
+using ERP.Core.Database.Domain.Entities.Inventory;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
@@ -39,13 +39,13 @@ public static class SupplyRequestSharedHelper
         return (branchCode, null);
     }
 
-    public static IQueryable<T> ApplyBaseSupplyRequestFilter<T>(
-        this IQueryable<T> query,
+    public static IQueryable<InventoryOutputRequest> ApplyBaseSupplyRequestFilter(
+        this IQueryable<InventoryOutputRequest> query,
         Guid branchId,
         string? code,
         OutflowStatus? status,
         bool isAdministrator = false,
-        Guid? companyId = null) where T : BaseSupplyRequest
+        Guid? companyId = null)
     {
         query = query.Where(request =>
             (isAdministrator && companyId.HasValue
@@ -64,8 +64,9 @@ public static class SupplyRequestSharedHelper
         return query;
     }
 
-    public static IQueryable<T> ApplyRequestAccessFilter<T, TResponse>(this IQueryable<T> query, AccessValidationResult<TResponse> access)
-        where T : BaseSupplyRequest
+    public static IQueryable<InventoryOutputRequest> ApplyRequestAccessFilter<TResponse>(
+        this IQueryable<InventoryOutputRequest> query,
+        AccessValidationResult<TResponse> access)
     {
         if (access.Role?.RoleType == RoleType.Administrator)
         {

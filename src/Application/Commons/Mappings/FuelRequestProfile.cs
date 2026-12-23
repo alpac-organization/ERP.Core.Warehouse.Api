@@ -13,30 +13,52 @@ public class FuelRequestsProfile : Profile
 {
     public FuelRequestsProfile()
     {
-        CreateMap<FuelRequest, GetFuelRequestDto>()
+        CreateMap<InventoryOutputRequest, GetFuelRequestDto>()
             .ForMember(dest => dest.FuelRequestId, opt => opt.MapFrom(src => src.Id))
             .ForMember(dest => dest.FuelRequestCode, opt => opt.MapFrom(src => src.Code))
-            .ForMember(dest => dest.EquipmentCode, opt => opt.MapFrom(src => src.Equipment.Code))
-            .ForMember(dest => dest.EquipmentBrand, opt => opt.MapFrom(src => src.Equipment.Brand))
-            .ForMember(dest => dest.EquipmentModel, opt => opt.MapFrom(src => src.Equipment.Model))
+            .ForMember(dest => dest.EquipmentCode, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.Equipment != null ? i.Equipment.Code : null).FirstOrDefault()))
+            .ForMember(dest => dest.EquipmentBrand, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.Equipment != null ? i.Equipment.Brand : null).FirstOrDefault()))
+            .ForMember(dest => dest.EquipmentModel, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.Equipment != null ? i.Equipment.Model : null).FirstOrDefault()))
             .ForMember(dest => dest.RequestedByUserName, opt => opt.MapFrom(src => src.User.Fullname))
             .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src => src.User.Email))
-            .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl));
+            .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl))
+            .ForMember(dest => dest.WorkAreaName, opt => opt.MapFrom(src => src.WorkArea != null ? src.WorkArea.WorkAreaName : null))
+            .ForMember(dest => dest.CostCenterName, opt => opt.MapFrom(src => src.CostCenter != null ? src.CostCenter.CostCenterName : null));
 
-        CreateMap<FuelRequest, GetFuelRequestDetailDto>()
+        CreateMap<InventoryOutputRequest, GetFuelRequestDetailDto>()
             .ForMember(dest => dest.FuelRequestId, opt => opt.MapFrom(src => src.Id))
             .ForMember(dest => dest.FuelRequestCode, opt => opt.MapFrom(src => src.Code))
-            .ForMember(dest => dest.EquipmentCode, opt => opt.MapFrom(src => src.Equipment.Code))
+            .ForMember(dest => dest.EquipmentCode, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.Equipment != null ? i.Equipment.Code : null).FirstOrDefault()))
+            .ForMember(dest => dest.EquipmentBrand, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.Equipment != null ? i.Equipment.Brand : null).FirstOrDefault()))
+            .ForMember(dest => dest.EquipmentModel, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.Equipment != null ? i.Equipment.Model : null).FirstOrDefault()))
             .ForMember(dest => dest.RequestedByUserName, opt => opt.MapFrom(src => src.User.Fullname))
             .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src => src.User.Email))
             .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl))
             .ForMember(dest => dest.WorkAreaInformation, opt => opt.MapFrom(src => src.WorkArea))
             .ForMember(dest => dest.CostCenterInformation, opt => opt.MapFrom(src => src.CostCenter))
-            .ForMember(dest => dest.EquipmentInformation, opt => opt.MapFrom(src => src.Equipment))
+            .ForMember(dest => dest.EquipmentInformation, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.Equipment).FirstOrDefault()))
             .ForMember(dest => dest.CustomerInformation, opt => opt.MapFrom(src => src.Customer))
-            .ForMember(dest => dest.ProductStockName, opt => opt.MapFrom(src => src.ProductStock.Product.ProductName))
-            .ForMember(dest => dest.UnitMeasureSymbol, opt => opt.MapFrom(src => src.UnitMeasure.Symbol))
-            .ForMember(dest => dest.RequestedQuantityLitters, opt => opt.MapFrom(src => src.RequestedQuantityLitters))
+            .ForMember(dest => dest.ProductStockId, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.ProductStockId).FirstOrDefault()))
+            .ForMember(dest => dest.ProductStockName, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.ProductStock != null && i.ProductStock.Product != null ? i.ProductStock.Product.ProductName : null).FirstOrDefault()))
+            .ForMember(dest => dest.UnitMeasureSymbol, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.ProductStock != null && i.ProductStock.UnitMeasure != null ? i.ProductStock.UnitMeasure.Symbol : null).FirstOrDefault()))
+            .ForMember(dest => dest.RequestedQuantity, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.RequestedQuantity).FirstOrDefault()))
+            .ForMember(dest => dest.RequestedQuantityLitters, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.RequestedQuantity * 3.78541m).FirstOrDefault()))
+            .ForMember(dest => dest.Mileage, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.MileageKm).FirstOrDefault()))
+            .ForMember(dest => dest.EngineHours, opt => opt.MapFrom(src =>
+                src.Items.Select(i => i.EngineHours).FirstOrDefault()))
             .ForMember(dest => dest.BranchInformation, opt => opt.MapFrom(src => src.Branch))
             .ForMember(dest => dest.WarehouseInformation, opt => opt.MapFrom(src => src.Warehouse))
             .ForMember(dest => dest.ApprovedByUserChiefName, opt => opt.Ignore())
@@ -48,32 +70,40 @@ public class FuelRequestsProfile : Profile
 
 public static class FuelRequestMapper
 {
-    public static FuelRequest ToFuelRequestEntity(
+    public static InventoryOutputRequest ToFuelRequestEntity(
         this Commands.RegisterFuelRequestsCommand request,
         DbUserProfile userProfile,
-        string code,
-        Guid unitMeasureId)
+        string code)
     {
+        var id = Guid.NewGuid();
         return new()
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             Code = code,
+            RequestType = OutputRequestType.Fuel,
+            ReasonUse = ReasonUse.Operation,
             Justification = request.Justification,
             OutflowStatus = OutflowStatus.PendingReview,
             WorkAreaId = userProfile.AreaId,
             CostCenterId = userProfile.CostCenterId,
             BranchId = userProfile.BranchId,
-            EquipmentId = request.EquipmentId,
-            MachineryId = null,
             WarehouseId = request.WarehouseId,
-            ProductStockId = request.ProductStockId,
-            UnitMeasureId = unitMeasureId,
-            RequestedQuantity = request.RequestedQuantity,
-            RequestedQuantityLitters = request.RequestedQuantity * 3.78541m,
             RequestedByUserId = userProfile.UserId,
             CustomerId = request.CustomerId,
-            Mileage = request.Mileage,
-            EngineHours = request.EngineHours
+            Items =
+            [
+                new InventoryOutputRequestItem
+                {
+                    Id = Guid.NewGuid(),
+                    InventoryOutputRequestId = id,
+                    ProductStockId = request.ProductStockId,
+                    EquipmentId = request.EquipmentId,
+                    RequestedQuantity = request.RequestedQuantity,
+                    MileageKm = request.Mileage,
+                    EngineHours = request.EngineHours,
+                    IsActive = true
+                }
+            ]
         };
     }
 }

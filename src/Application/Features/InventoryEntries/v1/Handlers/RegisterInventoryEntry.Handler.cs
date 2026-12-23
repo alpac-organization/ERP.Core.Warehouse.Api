@@ -81,12 +81,16 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 .Include(entry => entry.InventoryReturn)
                     .ThenInclude(ret => ret!.CostCenter)
                 .Include(entry => entry.InventoryReturn)
-                    .ThenInclude(ret => ret!.Items)
-                        .ThenInclude(item => item.UnitMeasure)
+                    .ThenInclude(ret => ret!.InventoryOutputRequest)
+                        .ThenInclude(req => req.InventoryOutput)
                 .Include(entry => entry.InventoryReturn)
                     .ThenInclude(ret => ret!.Items)
                         .ThenInclude(item => item.ProductStock)
                             .ThenInclude(ps => ps.Product)
+                .Include(entry => entry.InventoryReturn)
+                    .ThenInclude(ret => ret!.Items)
+                        .ThenInclude(item => item.ProductStock)
+                            .ThenInclude(ps => ps.UnitMeasure)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(order => order!.Supplier)
                 .Include(entry => entry.PurchaseOrder)
@@ -167,7 +171,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 return await RegisterReturnInventoryEntryAsync(inventoryEntry, request, cancellationToken);
             }
 
-            if (inventoryEntry.EntryType == EntryType.InventoryAdjustment)
+            var isInventoryAdjustment = await _unitOfWork.InventoryAdjustmentRequests.Entities
+                .AsNoTracking()
+                .AnyAsync(adj => adj.InventoryEntryId == inventoryEntry.Id && adj.DeletedAt == null, cancellationToken);
+
+            if (isInventoryAdjustment)
             {
                 return await RegisterAdjustmentInventoryEntryAsync(inventoryEntry, request, cancellationToken);
             }
@@ -185,7 +193,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             if (purchaseOrder is not null &&
                 (purchaseRequest is null ||
                  purchaseRequest.RequestType != PurchaseRequestType.Requisition ||
-                 purchaseRequest.Destination != DestinationRequest.ServiceOrder))
+                 purchaseRequest.Destination != DestinationRequest.Operational))
             {
                 return _errorManager.ThrowBadRequest<InventoryEntryDto>(
                     "Solo las órdenes de compra de requisiciones operacionales pueden dar entrada a inventario.",
@@ -623,7 +631,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     WorkAreaId = inventoryReturn.WorkAreaId,
                     CostCenterId = inventoryReturn.CostCenterId,
                     InventoryEntryId = inventoryEntry.Id,
-                    InventoryOutputId = inventoryReturn.InventoryOutputId
+                    InventoryOutputId = inventoryReturn.InventoryOutputRequest?.InventoryOutput?.Id
                 };
 
                 await _unitOfWork.Kardex.RegisterKardexMovement(kardex);
@@ -649,9 +657,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     UnitPrice = unitCost,
                     OriginalCurrency = Currency.NIO,
                     OriginalUnitPrice = Math.Round(unitCost, 2, MidpointRounding.AwayFromZero),
-                    UnitMeasureId = item.UnitMeasureId,
-                    UnitMeasureName = item.UnitMeasure?.Name,
-                    UnitMeasureSymbol = item.UnitMeasure?.Symbol,
+                    UnitMeasureId = stock.UnitMeasureId,
+                    UnitMeasureName = stock.UnitMeasure?.Name,
+                    UnitMeasureSymbol = stock.UnitMeasure?.Symbol,
                     CostCenterId = inventoryReturn.CostCenterId,
                     CostCenterName = inventoryReturn.CostCenter?.CostCenterName,
                     CostCenterCode = inventoryReturn.CostCenter?.CostCenterCode,

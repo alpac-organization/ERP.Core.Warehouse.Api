@@ -30,7 +30,8 @@ public class GetSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager erro
         var branchId = access.Profile.BranchId;
         var isAdministrator = access.Role?.RoleType == RoleType.Administrator;
 
-        var supplyRequestsQuery = _unitOfWork.SupplyRequests.Entities
+        var supplyRequestsQuery = _unitOfWork.InventoryOutputRequests.Entities
+            .Where(r => r.RequestType == OutputRequestType.Supply)
             .ApplyBaseSupplyRequestFilter(branchId, request.Code, request.Status, isAdministrator, request.CompanyId)
             .AsNoTracking();
 
@@ -41,9 +42,9 @@ public class GetSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager erro
 
         var supplyRequests = await supplyRequestsQuery
             .Include(sr => sr.User)
-            .Include(sr => sr.SupplyRequestItems)
-            .Include(sr => sr.OperationalOrder)
+            .Include(sr => sr.Items)
             .Include(sr => sr.WorkArea)
+            .Include(sr => sr.CostCenter)
             .Include(sr => sr.Warehouse)
             .Include(sr => sr.InventoryOutput)
             .OrderByDescending(sr => sr.CreatedAt)
@@ -59,18 +60,18 @@ public class GetSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager erro
 
         if (dispatchedOutputs.Count > 0)
         {
-            var outputIds = dispatchedOutputs.Select(sr => sr.InventoryOutput!.Id).ToList();
-            var returnedByOutput = await _unitOfWork.InventoryReturnItems.Entities
+            var requestIds = dispatchedOutputs.Select(sr => sr.Id).ToList();
+            var returnedByRequest = await _unitOfWork.InventoryReturnItems.Entities
                 .AsNoTracking()
                 .Where(i =>
                     i.DeletedAt == null &&
                     i.InventoryReturn.DeletedAt == null &&
-                    outputIds.Contains(i.InventoryReturn.InventoryOutputId) &&
+                    requestIds.Contains(i.InventoryReturn.InventoryOutputRequestId) &&
                     i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
                     i.InventoryReturn.Status != InventoryReturnStatus.Annulled)
-                .GroupBy(i => i.InventoryReturn.InventoryOutputId)
-                .Select(g => new { OutputId = g.Key, Total = g.Sum(x => x.ReturnedQuantity) })
-                .ToDictionaryAsync(x => x.OutputId, x => x.Total, ct);
+                .GroupBy(i => i.InventoryReturn.InventoryOutputRequestId)
+                .Select(g => new { RequestId = g.Key, Total = g.Sum(x => x.ReturnedQuantity) })
+                .ToDictionaryAsync(x => x.RequestId, x => x.Total, ct);
 
             var isAdmin = access.Role?.RoleType == RoleType.Administrator;
             var entityById = supplyRequests.ToDictionary(sr => sr.Id);
@@ -81,10 +82,10 @@ public class GetSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager erro
                 if (sr.InventoryOutput is not { DeletedAt: null, Status: InventoryOutputsStatus.Dispatched }) continue;
                 if (!isAdmin && sr.RequestedByUserId != request.UserId) continue;
 
-                var totalDispatched = sr.SupplyRequestItems
+                var totalDispatched = sr.Items
                     .Where(i => i.IsActive && i.DeletedAt == null)
-                    .Sum(i => i.Amount);
-                var totalReturned = returnedByOutput.GetValueOrDefault(sr.InventoryOutput.Id, 0m);
+                    .Sum(i => i.RequestedQuantity);
+                var totalReturned = returnedByRequest.GetValueOrDefault(sr.Id, 0m);
 
                 dto.CanGenerateReturn = totalDispatched > totalReturned;
             }
@@ -96,18 +97,15 @@ public class GetSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager erro
             request.PageSize,
             totalRecords
         );
-
     }
 
-    #region Filtros de busqueda
-    private static IQueryable<SupplyRequest> ApplyRequestFilters(IQueryable<SupplyRequest> query,
+    private static IQueryable<InventoryOutputRequest> ApplyRequestFilters(
+        IQueryable<InventoryOutputRequest> query,
         GetSupplyRequestsQuery request)
     {
-        if (request.ReasonUse.HasValue) query = query.Where(sr => sr.SupplyRequestItems.Any(i => i.ReasonUse == request.ReasonUse));
-
-        if (!string.IsNullOrEmpty(request.PoCode)) query = query.Where(sr => sr.OperationalOrder.PoCode != null && sr.OperationalOrder.PoCode.Contains(request.PoCode));
+        if (request.ReasonUse.HasValue)
+            query = query.Where(sr => sr.ReasonUse == request.ReasonUse.Value);
 
         return query;
     }
-    #endregion Filtros de busqueda
 }

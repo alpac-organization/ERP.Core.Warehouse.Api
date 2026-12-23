@@ -190,7 +190,6 @@
 - [Crear Orden de Servicio](ServiceOrders/CreateServiceOrderDocs.md) *(pendiente)*
 - [Listar Órdenes de Servicio](ServiceOrders/GetServiceOrdersDocs.md) *(pendiente)*
 - [Detalle de Orden de Servicio](ServiceOrders/GetServiceOrderDetailsDocs.md) *(pendiente)*
-- [Requisiciones de Orden de Servicio](ServiceOrders/GetServiceOrderRequisitionsDocs.md) *(pendiente)*
 
 ### Inventario
 - *(pendiente de documentar: KardexMovement)*

@@ -118,8 +118,8 @@ public sealed class GetPurchaseRequestTimingsReportPdfHandler(
         {
             var createdAt = row.CreatedAt;
             var isOperational =
-                row.RequestType == PurchaseRequestType.Requisition &&
-                row.Destination == DestinationRequest.ServiceOrder;
+                row.RequestType == PurchaseRequestType.Requisition
+                && row.Destination == DestinationRequest.Operational;
 
             // 1. Creación → Aprobación / Rechazo / Anulación del Jefe
             var (exactDecisionAt, decisionLabel) = ResolveBossDecisionFromAdditionalData(

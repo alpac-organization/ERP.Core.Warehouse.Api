@@ -199,7 +199,7 @@ namespace ERP.Core.Warehouse.Api.Test.Common
                 Concept = "Solicitud inicial de compra",
                 RequestDate = DateOnly.FromDateTime(DateTime.UtcNow),
                 PriorityLevel = PriorityLevel.Normal,
-                Destination = DestinationRequest.Internal,
+                Destination = DestinationRequest.Administrative,
                 RequestType = PurchaseRequestType.Requisition,
                 RequestStatus = PurchaseRequestStatus.Pending,
                 RegisteredByUserId = registeredByUserId,

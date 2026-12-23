@@ -141,10 +141,7 @@ public class GetInventoryMovementReportHandler(IUnitOfWork unitOfWork, IErrorMan
             .Include(k => k.InventoryEntry)
                 .ThenInclude(e => e!.InventoryReturn)
             .Include(k => k.InventoryOutput)
-                .ThenInclude(o => o!.SupplyRequest)
-                    .ThenInclude(s => s!.OperationalOrder)
-            .Include(k => k.InventoryOutput)
-                .ThenInclude(o => o!.FuelRequest)
+                .ThenInclude(o => o!.InventoryOutputRequest)
             .Where(k => k.DeletedAt == null)
             .Where(k => k.TransactionDate >= from && k.TransactionDate <= to)
             .Where(k =>
@@ -335,7 +332,7 @@ public class GetInventoryMovementReportHandler(IUnitOfWork unitOfWork, IErrorMan
                 {
                     Output = output,
                     Kardex = movement,
-                    IsFuel = output.FuelRequest != null,
+                    IsFuel = output.InventoryOutputRequest?.RequestType == OutputRequestType.Fuel,
                     Item = null
                 },
                 MaximumCost = costs.MaxCost

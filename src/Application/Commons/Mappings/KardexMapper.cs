@@ -72,9 +72,9 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 KardexType = stock.Product?.ProductUsageType == ProductUsageType.Administrative
                     ? KardexType.Administrative
                     : KardexType.Operational,
-                ReferenceType = output.FuelRequestId.HasValue
+                ReferenceType = output.InventoryOutputRequest?.RequestType == OutputRequestType.Fuel
                     ? ReferenceType.BL
-                    : output.SupplyRequestId.HasValue
+                    : output.InventoryOutputRequest?.RequestType == OutputRequestType.Supply
                         ? ReferenceType.RQ
                         : ReferenceType.None,
                 MovementType = KardexMovementType.Exit,

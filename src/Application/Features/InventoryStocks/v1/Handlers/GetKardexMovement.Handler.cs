@@ -111,16 +111,15 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Handler
                         k.MovementType == KardexMovementType.Buys),
                     ReferenceType.BL => kardexQuery.Where(k =>
                         k.ReferenceType == ReferenceType.BL ||
-                        (k.InventoryOutput != null && k.InventoryOutput.FuelRequestId != null)),
+                        (k.InventoryOutput != null && k.InventoryOutput.InventoryOutputRequest.RequestType == OutputRequestType.Fuel)),
                     ReferenceType.RQ => kardexQuery.Where(k =>
                         k.ReferenceType == ReferenceType.RQ ||
-                        (k.InventoryOutput != null && k.InventoryOutput.SupplyRequestId != null)),
+                        (k.InventoryOutput != null && k.InventoryOutput.InventoryOutputRequest.RequestType == OutputRequestType.Supply)),
                     _ => kardexQuery.Where(k =>
                         k.ReferenceType == ReferenceType.None &&
                         k.InventoryEntryId == null &&
                         k.MovementType != KardexMovementType.Buys &&
-                        (k.InventoryOutput == null ||
-                         (k.InventoryOutput.FuelRequestId == null && k.InventoryOutput.SupplyRequestId == null)))
+                        k.InventoryOutput == null)
                 };
             }
 
@@ -156,9 +155,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Handler
                     .ThenInclude(entry => entry!.PurchaseOrder)
                         .ThenInclude(po => po!.PurchaseRequest)
                 .Include(kproduct => kproduct.InventoryOutput)
-                    .ThenInclude(output => output!.SupplyRequest)
-                .Include(kproduct => kproduct.InventoryOutput)
-                    .ThenInclude(output => output!.FuelRequest)
+                    .ThenInclude(output => output!.InventoryOutputRequest)
                 .Include(kproduct => kproduct.Product)
                     .ThenInclude(product => product.Category)
                 .Include(kproduct => kproduct.Product)

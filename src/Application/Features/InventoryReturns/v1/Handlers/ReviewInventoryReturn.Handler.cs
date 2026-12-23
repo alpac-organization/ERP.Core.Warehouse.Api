@@ -35,10 +35,11 @@ public class ReviewInventoryReturnHandler(
             .Include(r => r.Branch)
             .Include(r => r.CostCenter)
             .Include(r => r.Items)
-                .ThenInclude(i => i.UnitMeasure)
-            .Include(r => r.Items)
                 .ThenInclude(i => i.ProductStock)
                     .ThenInclude(ps => ps.Product)
+            .Include(r => r.Items)
+                .ThenInclude(i => i.ProductStock)
+                    .ThenInclude(ps => ps.UnitMeasure)
             .Where(r =>
                 r.Id == request.InventoryReturnId &&
                 r.DeletedAt == null &&
@@ -116,7 +117,7 @@ public class ReviewInventoryReturnHandler(
 
             var entryAdditionalData = new PurchaseOrderEntryAdditionalData
             {
-                PurchaseOrderId = entity.PurchaseOrderId,
+                PurchaseOrderId = null,
                 ProcessedByUserId = access.User.Id,
                 ProcessedByUserName = access.User.Fullname,
                 EvidenceImages = ExtractEvidenceImages(entity.AdditionalData),
@@ -141,9 +142,9 @@ public class ReviewInventoryReturnHandler(
                         UnitPrice = unitCost,
                         OriginalCurrency = Currency.NIO,
                         OriginalUnitPrice = Math.Round(unitCost, 2, MidpointRounding.AwayFromZero),
-                        UnitMeasureId = item.UnitMeasureId,
-                        UnitMeasureName = item.UnitMeasure?.Name,
-                        UnitMeasureSymbol = item.UnitMeasure?.Symbol,
+                        UnitMeasureId = stock?.UnitMeasureId ?? Guid.Empty,
+                        UnitMeasureName = stock?.UnitMeasure?.Name,
+                        UnitMeasureSymbol = stock?.UnitMeasure?.Symbol,
                         CostCenterId = entity.CostCenterId,
                         CostCenterName = entity.CostCenter?.CostCenterName,
                         CostCenterCode = entity.CostCenter?.CostCenterCode,
@@ -164,7 +165,7 @@ public class ReviewInventoryReturnHandler(
                 EntryStatus = EntryStatus.PendingReview,
                 WorkAreaId = entity.WorkAreaId,
                 BranchId = entity.BranchId,
-                PurchaseOrderId = entity.PurchaseOrderId,
+                PurchaseOrderId = null,
                 InventoryReturnId = entity.Id,
                 AdditionalData = JsonSerializer.Serialize(entryAdditionalData, JsonManager.SnakeCaseOptions)
             };

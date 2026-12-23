@@ -26,7 +26,7 @@ public class RegisterFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager e
         var areaError = await SupplyRequestSharedHelper.ValidateInventoryAreaAsync(_unitOfWork, _errorManager, access.Profile.AreaId, ct);
         if (areaError is not null) return areaError;
 
-        var equipmentError = await ValidateEquipmentAsync(request.EquipmentId, access.Profile.BranchId, ct);
+        var equipmentError = await ValidateEquipmentAsync(request, access.Profile.BranchId, ct);
         if (equipmentError is not null) return equipmentError;
 
         var warehouseExists = request.WarehouseId.HasValue
@@ -37,15 +37,6 @@ public class RegisterFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager e
 
         var stockError = await ValidateFuelStockAsync(request.ProductStockId, request.RequestedQuantity, access.Profile.BranchId, access.Profile.CostCenterId, ct);
         if (stockError is not null) return stockError;
-
-        var productStock = await _unitOfWork.ProductStocks.Entities
-            .AsNoTracking()
-            .Where(ps => ps.Id == request.ProductStockId && ps.DeletedAt == null)
-            .Select(ps => new
-            {
-                ps.UnitMeasureId
-            })
-            .FirstAsync(ct);
 
         logger.LogInformation("📝Creando solicitud de combustible.");
 
@@ -88,9 +79,9 @@ public class RegisterFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager e
 
                 generatedCode = code;
 
-                var entity = request.ToFuelRequestEntity(access.Profile, code, productStock.UnitMeasureId);
+                var entity = request.ToFuelRequestEntity(access.Profile, code);
 
-                await _unitOfWork.FuelRequests.RegisterFuelRequest(entity);
+                await _unitOfWork.InventoryOutputRequests.RegisterInventoryOutputRequest(entity);
 
                 var reservedByStock = new Dictionary<Guid, decimal>
                 {
@@ -136,11 +127,12 @@ public class RegisterFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager e
         return Task.CompletedTask;
     }
 
-    private async Task<string?> ValidateEquipmentAsync(Guid equipmentId, Guid branchId, CancellationToken ct)
+    private async Task<string?> ValidateEquipmentAsync(RegisterFuelRequestsCommand request, Guid branchId, CancellationToken ct)
     {
         var equipment = await _unitOfWork.Equipments.Entities
             .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.Id == equipmentId && e.DeletedAt == null, ct);
+            .Include(e => e.EquipmentType)
+            .FirstOrDefaultAsync(e => e.Id == request.EquipmentId && e.DeletedAt == null, ct);
 
         if (equipment is null) return _errorManager.ThrowBadRequest<string>("El equipo no existe.", "ERP:EQUIPMENT_NOT_FOUND");
 
@@ -148,6 +140,34 @@ public class RegisterFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager e
             return _errorManager.ThrowBadRequest<string>("El equipo está fuera de servicio o retirado.", "ERP:EQUIPMENT_INACTIVE");
 
         if (equipment.BranchId != branchId) return _errorManager.ThrowBadRequest<string>("El equipo no pertenece a la sucursal del usuario.", "ERP:EQUIPMENT_BRANCH_MISMATCH");
+
+        if (equipment.TankCapacityLiters is > 0 && request.RequestedQuantity > equipment.TankCapacityLiters.Value)
+            return _errorManager.ThrowBadRequest<string>(
+                $"La cantidad solicitada ({request.RequestedQuantity}) supera la capacidad máxima del tanque del equipo ({equipment.TankCapacityLiters.Value}).",
+                "ERP:TANK_CAPACITY_EXCEEDED");
+
+        if (equipment.EquipmentType is not null)
+        {
+            if (equipment.EquipmentType.TracksOdometer && equipment.EquipmentType.TracksHourmeter)
+            {
+                if (!request.Mileage.HasValue && !request.EngineHours.HasValue)
+                    return _errorManager.ThrowBadRequest<string>(
+                        "Debe indicar el kilometraje o el horómetro (horas motor) del equipo.",
+                        "ERP:EQUIPMENT_METER_REQUIRED");
+            }
+            else if (equipment.EquipmentType.TracksOdometer && !request.Mileage.HasValue)
+            {
+                return _errorManager.ThrowBadRequest<string>(
+                    "El kilometraje es obligatorio para este tipo de equipo.",
+                    "ERP:EQUIPMENT_MILEAGE_REQUIRED");
+            }
+            else if (equipment.EquipmentType.TracksHourmeter && !request.EngineHours.HasValue)
+            {
+                return _errorManager.ThrowBadRequest<string>(
+                    "El horómetro (horas motor) es obligatorio para este tipo de equipo.",
+                    "ERP:EQUIPMENT_ENGINE_HOURS_REQUIRED");
+            }
+        }
 
         return null;
     }
