@@ -101,6 +101,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
 
             if (isCollaboratorDeductible)
             {
+                return _errorManager.ThrowBadRequest<CreateInventoryAdjustmentRequestResponse>(
+                    "El deducible a colaborador se encuentra deshabilitado temporalmente.",
+                    "ERP:COLLABORATOR_DEDUCTIBLE_DISABLED");
+            }
+
+            if (isCollaboratorDeductible)
+            {
                 var collaboratorExists = await _unitOfWork.Collaborators.Entities
                     .AsNoTracking()
                     .Where(c =>

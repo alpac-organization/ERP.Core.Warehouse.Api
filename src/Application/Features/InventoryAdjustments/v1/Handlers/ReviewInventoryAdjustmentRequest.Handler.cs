@@ -164,14 +164,21 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
             await _unitOfWork.Kardex.RegisterKardexMovement(kardex);
 
             // Si es Daño/Deterioro/Obsolescencia o Manejo/Despacho con Deducible Colaborador y Gerencia autoriza el cobro vía deducción a nómina
+            // Deshabilitado temporalmente: impedir la ejecución de cobros a colaborador hasta habilitar el flujo.
             Guid? createdDeductionId = null;
             var isCollaboratorChargeable =
                 adjustment.Reason is InventoryAdjustmentReason.Damage or InventoryAdjustmentReason.HandlingDispatch &&
                 adjustment.DeductibleType == InventoryAdjustmentDeductibleType.Collaborator;
-            var applyDeduction = isCollaboratorChargeable &&
-                                 (request.ApplyPayrollDeduction ?? adjustment.ApplyPayrollDeduction);
 
-            adjustment.ApplyPayrollDeduction = applyDeduction;
+            if (isCollaboratorChargeable && request.ApplyPayrollDeduction == true)
+            {
+                return _errorManager.ThrowBadRequest<ReviewInventoryAdjustmentRequestResponse>(
+                    "El cobro vía deducción a nómina para colaborador se encuentra deshabilitado temporalmente.",
+                    "ERP:COLLABORATOR_DEDUCTIBLE_DISABLED");
+            }
+
+            var applyDeduction = false;
+            adjustment.ApplyPayrollDeduction = false;
 
             if (applyDeduction && adjustment.Collaborator is not null)
             {
