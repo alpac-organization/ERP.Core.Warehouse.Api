@@ -9,6 +9,7 @@ using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Queries;
+using ERP.Core.Warehouse.Api.Application.Helpers;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handlers
 {
@@ -29,7 +30,14 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
 
             operationalOrdersQuery = ApplyRequestFilters(operationalOrdersQuery, request);
 
-            operationalOrdersQuery = await ApplyLatestRecordsLimitAsync(operationalOrdersQuery, request, cancellationToken);
+            var hasUnlimitedFilter =
+                !string.IsNullOrEmpty(request.PoCode) ||
+                !string.IsNullOrEmpty(request.CustomerCif) ||
+                request.AgencyId.HasValue ||
+                request.BillingMode.HasValue;
+
+            operationalOrdersQuery = await LatestRecordsHelper.ApplyAsync(
+                operationalOrdersQuery, hasUnlimitedFilter, LatestRecordsLimit, cancellationToken);
 
             var totalRecords = await operationalOrdersQuery.CountAsync(cancellationToken);
 
@@ -143,28 +151,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Handl
         }
         #endregion Filtros de busqueda
 
-        #region Limite de registros recientes
-        private static async Task<IQueryable<OperationalOrder>> ApplyLatestRecordsLimitAsync(IQueryable<OperationalOrder> query, GetOperationalOrdersQuery request, CancellationToken cancellationToken)
-        {
-            var hasUnlimitedFilter =
-                !string.IsNullOrEmpty(request.PoCode) ||
-                !string.IsNullOrEmpty(request.CustomerCif) ||
-                request.AgencyId.HasValue ||
-                request.BillingMode.HasValue;
 
-            if (hasUnlimitedFilter)
-            {
-                return query;
-            }
-
-            var latestIds = await query
-                .OrderByDescending(po => po.CreatedAt)
-                .Take(LatestRecordsLimit)
-                .Select(po => po.Id)
-                .ToListAsync(cancellationToken);
-
-            return query.Where(po => latestIds.Contains(po.Id));
-        }
-        #endregion Limite de registros recientes
     }
 }
