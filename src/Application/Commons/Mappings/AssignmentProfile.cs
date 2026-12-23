@@ -29,6 +29,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder.PoCode))
                 .ForMember(dest => dest.DocumentNumber, opt => opt.MapFrom(src => src.OperationalOrder.DocumentNumber))
                 .ForMember(dest => dest.DocumentType, opt => opt.MapFrom(src => src.OperationalOrder.DocumentType))
+                .ForMember(dest => dest.IsAlerted, opt => opt.MapFrom(src => src.OperationalOrder.IsAlerted))
                 .ForMember(dest => dest.CustomerId, opt => opt.MapFrom(src => src.OperationalOrderConsignee != null ? (Guid?)src.OperationalOrderConsignee.CustomerId : null))
                 .ForMember(dest => dest.CustomerName, opt => opt.MapFrom(src =>
                     src.OperationalOrderConsignee != null && src.OperationalOrderConsignee.Customer != null

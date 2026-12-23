@@ -18,6 +18,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operat
 
         public AssignmentOperationalStatus Status { get; set; }
 
+        public bool IsAlerted { get; set; }
+
         public int TotalMerchandiseCount { get; set; }
         public int MerchandiseWithWarehouseCount { get; set; }
         public int MerchandiseWithCollaboratorsCount { get; set; }
