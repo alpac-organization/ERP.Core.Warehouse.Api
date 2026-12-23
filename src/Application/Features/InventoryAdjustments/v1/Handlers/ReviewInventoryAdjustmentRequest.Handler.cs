@@ -282,6 +282,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                         ordinaryPayroll.TotalToPay = ordinaryPayroll.TotalIncome - ordinaryPayroll.TotalLegalDeductions - totalAdditionalDeductions + ordinaryPayroll.TotalTravelExpenses;
                         ordinaryPayroll.DeductionsAdditionalData = JsonSerializer.Serialize(deductionsData);
 
+                        await _unitOfWork.OrdinaryPayrolls.UpdateAsync(ordinaryPayroll);
+
                         await _unitOfWork.DeductionPaymentHistories.RegisterDeductionPaymentHistory(new DeductionPaymentHistory
                         {
                             Currency = Currency.NIO,

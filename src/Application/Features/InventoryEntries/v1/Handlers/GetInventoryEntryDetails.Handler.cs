@@ -154,20 +154,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             detail.ApprovedByUserInformation = mapper.Map<UserInformation?>(purchaseOrder?.ReviewedByUser);
             detail.ProcessedAt = purchaseOrder?.CreatedAt;
 
-            var adjustment = await _unitOfWork.InventoryAdjustmentRequests.Entities
-                .AsNoTracking()
-                .Include(adj => adj.RequestedByUser)
-                .Include(adj => adj.ReviewedByUser)
-                .Where(adj => adj.InventoryEntryId == inventoryEntry.Id && adj.DeletedAt == null)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (adjustment is not null)
-            {
-                detail.ProcessedByUserInformation = mapper.Map<UserInformation?>(adjustment.RequestedByUser);
-                detail.ApprovedByUserInformation = mapper.Map<UserInformation?>(adjustment.ReviewedByUser);
-                detail.ProcessedAt = adjustment.CreatedAt;
-            }
-
             if (inventoryEntry.EntryStatus == EntryStatus.ApprovedEntry)
             {
                 var entryKardex = await _unitOfWork.Kardex.Entities

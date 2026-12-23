@@ -89,8 +89,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 .Include(adj => adj.Collaborator)
                 .Include(adj => adj.RequestedByUser)
                 .Include(adj => adj.ReviewedByUser)
-                .Include(adj => adj.InventoryEntry)
-                .Include(adj => adj.InventoryOutput)
                 .AsSplitQuery()
                 .OrderByDescending(adj => adj.CreatedAt)
                 .Skip((pageNumber - 1) * pageSize)
@@ -135,8 +133,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 .Include(adj => adj.Collaborator)
                 .Include(adj => adj.RequestedByUser)
                 .Include(adj => adj.ReviewedByUser)
-                .Include(adj => adj.InventoryEntry)
-                .Include(adj => adj.InventoryOutput)
                 .AsSplitQuery()
                 .Where(adj =>
                     adj.Id == request.AdjustmentRequestId &&
@@ -207,10 +203,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
             ReviewedByPictureUrl = adj.ReviewedByUser?.PictureUrl,
             ReviewedAt = adj.ReviewedAt,
             ReviewComments = adj.ReviewComments,
-            InventoryEntryId = adj.InventoryEntryId,
-            InventoryEntryCode = adj.InventoryEntry?.Code,
-            InventoryOutputId = adj.InventoryOutputId,
-            InventoryOutputCode = adj.InventoryOutput?.Code,
             KardexId = adj.KardexId
         };
     }
