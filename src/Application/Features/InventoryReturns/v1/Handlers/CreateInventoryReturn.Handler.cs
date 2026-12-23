@@ -88,7 +88,7 @@ public class CreateInventoryReturnHandler(
             .Where(i =>
                 i.DeletedAt == null &&
                 i.InventoryReturn.DeletedAt == null &&
-                i.InventoryReturn.InventoryOutputId == output.Id &&
+                i.InventoryReturn.InventoryOutputRequestId == output.InventoryOutputRequestId &&
                 i.InventoryReturn.Status != InventoryReturnStatus.Rejected &&
                 i.InventoryReturn.Status != InventoryReturnStatus.Annulled)
             .GroupBy(i => i.ProductStockId)
@@ -145,7 +145,6 @@ public class CreateInventoryReturnHandler(
             {
                 Id = Guid.NewGuid(),
                 ProductStockId = itemInput.ProductStockId,
-                UnitMeasureId = dispatchedInfo.Stock.UnitMeasureId,
                 DispatchedQuantity = dispatchedInfo.Quantity,
                 ReturnedQuantity = itemInput.ReturnedQuantity,
                 UnitCost = unitCost,
@@ -175,7 +174,6 @@ public class CreateInventoryReturnHandler(
         };
 
         var returnId = Guid.NewGuid();
-        var warehouseId = output.InventoryOutputRequest?.WarehouseId;
         var branchCode = (output.Branch?.BranchCode ?? string.Empty).Trim().ToUpperInvariant();
         var prefix = string.IsNullOrWhiteSpace(branchCode) ? "DEV-" : $"DEV-{branchCode}-";
 
@@ -207,12 +205,10 @@ public class CreateInventoryReturnHandler(
                 Status = InventoryReturnStatus.PendingApproval,
                 Observations = request.Observations?.Trim(),
                 AdditionalData = JsonSerializer.Serialize(additionalData),
-                InventoryOutputId = output.Id,
+                InventoryOutputRequestId = output.InventoryOutputRequestId,
                 BranchId = output.BranchId,
                 WorkAreaId = output.WorkAreaId,
                 CostCenterId = output.CostCenterId,
-                WarehouseId = warehouseId,
-                PurchaseOrderId = request.PurchaseOrderId,
                 RequestedByUserId = request.UserId,
                 Items = returnItems
             };

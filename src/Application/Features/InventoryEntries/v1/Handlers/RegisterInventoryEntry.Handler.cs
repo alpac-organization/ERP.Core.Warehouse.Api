@@ -81,12 +81,16 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 .Include(entry => entry.InventoryReturn)
                     .ThenInclude(ret => ret!.CostCenter)
                 .Include(entry => entry.InventoryReturn)
-                    .ThenInclude(ret => ret!.Items)
-                        .ThenInclude(item => item.UnitMeasure)
+                    .ThenInclude(ret => ret!.InventoryOutputRequest)
+                        .ThenInclude(req => req.InventoryOutput)
                 .Include(entry => entry.InventoryReturn)
                     .ThenInclude(ret => ret!.Items)
                         .ThenInclude(item => item.ProductStock)
                             .ThenInclude(ps => ps.Product)
+                .Include(entry => entry.InventoryReturn)
+                    .ThenInclude(ret => ret!.Items)
+                        .ThenInclude(item => item.ProductStock)
+                            .ThenInclude(ps => ps.UnitMeasure)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(order => order!.Supplier)
                 .Include(entry => entry.PurchaseOrder)
@@ -627,7 +631,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     WorkAreaId = inventoryReturn.WorkAreaId,
                     CostCenterId = inventoryReturn.CostCenterId,
                     InventoryEntryId = inventoryEntry.Id,
-                    InventoryOutputId = inventoryReturn.InventoryOutputId
+                    InventoryOutputId = inventoryReturn.InventoryOutputRequest?.InventoryOutput?.Id
                 };
 
                 await _unitOfWork.Kardex.RegisterKardexMovement(kardex);
@@ -653,9 +657,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     UnitPrice = unitCost,
                     OriginalCurrency = Currency.NIO,
                     OriginalUnitPrice = Math.Round(unitCost, 2, MidpointRounding.AwayFromZero),
-                    UnitMeasureId = item.UnitMeasureId,
-                    UnitMeasureName = item.UnitMeasure?.Name,
-                    UnitMeasureSymbol = item.UnitMeasure?.Symbol,
+                    UnitMeasureId = stock.UnitMeasureId,
+                    UnitMeasureName = stock.UnitMeasure?.Name,
+                    UnitMeasureSymbol = stock.UnitMeasure?.Symbol,
                     CostCenterId = inventoryReturn.CostCenterId,
                     CostCenterName = inventoryReturn.CostCenter?.CostCenterName,
                     CostCenterCode = inventoryReturn.CostCenter?.CostCenterCode,

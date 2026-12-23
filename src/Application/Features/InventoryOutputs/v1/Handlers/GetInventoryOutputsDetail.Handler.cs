@@ -106,8 +106,9 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             .Include(r => r.RequestedByUser)
             .Include(r => r.ApprovedByUser)
             .Include(r => r.Items)
-                .ThenInclude(i => i.UnitMeasure)
-            .Where(r => r.InventoryOutputId == output.Id && r.DeletedAt == null)
+                .ThenInclude(i => i.ProductStock)
+                    .ThenInclude(ps => ps.UnitMeasure)
+            .Where(r => r.InventoryOutputRequestId == output.InventoryOutputRequestId && r.DeletedAt == null)
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync(ct);
 
@@ -125,12 +126,12 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
         {
             var activeItems = r.Items.Where(i => i.DeletedAt == null).ToList();
             var distinctUnitNames = activeItems
-                .Select(i => i.UnitMeasure?.Name)
+                .Select(i => i.ProductStock?.UnitMeasure?.Name)
                 .Where(n => !string.IsNullOrWhiteSpace(n))
                 .Distinct()
                 .ToList();
             var distinctUnitSymbols = activeItems
-                .Select(i => i.UnitMeasure?.Symbol)
+                .Select(i => i.ProductStock?.UnitMeasure?.Symbol)
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Distinct()
                 .ToList();

@@ -24,7 +24,9 @@ public class FuelRequestsProfile : Profile
                 src.Items.Select(i => i.Equipment != null ? i.Equipment.Model : null).FirstOrDefault()))
             .ForMember(dest => dest.RequestedByUserName, opt => opt.MapFrom(src => src.User.Fullname))
             .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src => src.User.Email))
-            .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl));
+            .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl))
+            .ForMember(dest => dest.WorkAreaName, opt => opt.MapFrom(src => src.WorkArea != null ? src.WorkArea.WorkAreaName : null))
+            .ForMember(dest => dest.CostCenterName, opt => opt.MapFrom(src => src.CostCenter != null ? src.CostCenter.CostCenterName : null));
 
         CreateMap<InventoryOutputRequest, GetFuelRequestDetailDto>()
             .ForMember(dest => dest.FuelRequestId, opt => opt.MapFrom(src => src.Id))
