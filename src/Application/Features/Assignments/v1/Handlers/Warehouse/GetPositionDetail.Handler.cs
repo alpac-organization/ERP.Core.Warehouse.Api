@@ -1,20 +1,20 @@
 using AutoMapper;
-using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
 
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 using ERP.Core.Database.Domain.Entities.Operations;
-using ERP.Core.Database.Domain.Enums;
 
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Warehouse;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task;
-using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Queries.Warehouse;
 using ERP.Core.Warehouse.Api.Application.Features.OperationalOrders.v1.Dtos;
 
-namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers;
+namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Warehouse;
 
 public class GetPositionDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, IMapper _mapper)
     : BaseValidatorHandler<GetPositionDetailQuery, PositionDetailDto>(_unitOfWork, _errorManager)
@@ -29,16 +29,21 @@ public class GetPositionDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _er
         }
 
         var placement = await _unitOfWork.AssignmentStockPlacements.Entities
+            .AsNoTracking()
             .Where(p => p.LotPositionId == request.PositionId || p.RackPositionId == request.PositionId)
+            .Where(p => p.AssignmentMerchandise.IsActive && p.AssignmentMerchandise.DeletedAt == null)
+            .Where(p => p.AssignmentMerchandise.AssignmentOperational.IsActive && p.AssignmentMerchandise.AssignmentOperational.DeletedAt == null)
+            .Where(p => p.AssignmentMerchandise.AssignmentOperational.OperationalOrder.CompanyId == request.CompanyId)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (placement is null)
         {
-            return _errorManager.ThrowBadRequest<PositionDetailDto>(
+            return _errorManager.ThrowNotFound<PositionDetailDto>(
                 "La posición no tiene asignaciones asociadas.", "ERP:POSITION_WITHOUT_ASSIGNMENT");
         }
 
         var merchandise = await _unitOfWork.AssignmentMerchandises.Entities
+            .AsNoTracking()
             .Include(m => m.Merchandise)
             .Include(m => m.Warehouse)
             .Include(m => m.AssignmentOperational)
@@ -55,11 +60,11 @@ public class GetPositionDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _er
             .Include(m => m.StockPlacements)
                 .ThenInclude(p => p.RackPosition)
             .Include(m => m.Codes)
-            .FirstOrDefaultAsync(m => m.Id == placement.AssignmentMerchandiseId, cancellationToken);
+            .FirstOrDefaultAsync(m => m.Id == placement.AssignmentMerchandiseId && m.IsActive && m.DeletedAt == null, cancellationToken);
 
         if (merchandise is null)
         {
-            return _errorManager.ThrowBadRequest<PositionDetailDto>(
+            return _errorManager.ThrowNotFound<PositionDetailDto>(
                 "No se encontró la asignación asociada a la posición.", "ERP:ASSIGNMENT_NOT_FOUND");
         }
 
@@ -98,17 +103,17 @@ public class GetPositionDetailHandler(IUnitOfWork _unitOfWork, IErrorManager _er
         };
     }
 
-    private static AdditionalDataAssingmentOperational DeserializeAdditionalData(string? additionalDataJson)
+    private static ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational DeserializeAdditionalData(string? additionalDataJson)
     {
         if (string.IsNullOrWhiteSpace(additionalDataJson))
         {
-            return new AdditionalDataAssingmentOperational();
+            return new ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational();
         }
 
-        var data = JsonSerializer.Deserialize<AdditionalDataAssingmentOperational>(
+        var data = JsonSerializer.Deserialize<ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational>(
             additionalDataJson,
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower })
-            ?? new AdditionalDataAssingmentOperational();
+            ?? new ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task.AdditionalDataAssingmentOperational();
 
         data.PositionatingInformation ??= [];
 
