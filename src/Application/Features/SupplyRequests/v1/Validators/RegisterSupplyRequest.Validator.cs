@@ -21,9 +21,9 @@ public class RegisterSupplyRequestsValidator : BaseRequestValidator<RegisterSupp
             .NotEmpty().WithMessage("La solicitud debe tener al menos un insumo.");
 
         RuleFor(x => x.Items)
-            .Must(items => items.Select(i => i.ProductStockId).Distinct().Count() == items.Count)
+            .Must(items => items.Select(i => (i.ProductStockId, i.EquipmentId)).Distinct().Count() == items.Count)
             .When(x => x.Items is { Count: > 0 })
-            .WithMessage("Hay insumos repetidos en la solicitud.");
+            .WithMessage("Hay insumos repetidos con el mismo equipo en la solicitud.");
 
         RuleForEach(x => x.Items)
             .SetValidator(new RegisterSupplyRequestItemValidator())
@@ -41,6 +41,10 @@ public class RegisterSupplyRequestItemValidator : AbstractValidator<RegisterSupp
         RuleFor(x => x.Amount)
             .GreaterThan(0).WithMessage("La cantidad debe ser mayor que cero.")
             .Must(HasAtMostThreeDecimals).WithMessage("La cantidad admite máximo 3 decimales.");
+
+        RuleFor(x => x.EquipmentId)
+            .NotEmpty().When(x => x.EquipmentId.HasValue)
+            .WithMessage("El equipo del insumo no es válido.");
     }
 
     private static bool HasAtMostThreeDecimals(decimal value) =>
@@ -65,9 +69,9 @@ public class RegisterSupplyRequestManualValidator : BaseRequestValidator<Registe
             .NotEmpty().WithMessage("La solicitud debe tener al menos un insumo.");
 
         RuleFor(x => x.Items)
-            .Must(items => items.Select(i => i.ProductStockId).Distinct().Count() == items.Count)
+            .Must(items => items.Select(i => (i.ProductStockId, i.EquipmentId)).Distinct().Count() == items.Count)
             .When(x => x.Items is { Count: > 0 })
-            .WithMessage("Hay insumos repetidos en la solicitud.");
+            .WithMessage("Hay insumos repetidos con el mismo equipo en la solicitud.");
 
         RuleForEach(x => x.Items)
             .SetValidator(new RegisterSupplyRequestItemValidator())

@@ -96,7 +96,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             if (request.DestinationRequest.HasValue)
             {
                 if (purchase.RequestType != PurchaseRequestType.Requisition &&
-                    request.DestinationRequest.Value == DestinationRequest.ServiceOrder)
+                    request.DestinationRequest.Value == DestinationRequest.Operational)
                 {
                     return _errorManager.ThrowBadRequest<bool>(
                         "Las solicitudes mensuales o eventuales no pueden ser de tipo operacional.",

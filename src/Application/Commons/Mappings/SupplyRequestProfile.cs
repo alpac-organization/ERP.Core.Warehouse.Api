@@ -61,7 +61,8 @@ public class SupplyRequestsProfile : Profile
                 src.ProductStock != null && src.ProductStock.CostCenter != null
                     ? src.ProductStock.CostCenter.CostCenterName
                     : null))
-            .ForMember(dest => dest.Status, opt => opt.MapFrom(src => src.ProductStock.Status));
+            .ForMember(dest => dest.Status, opt => opt.MapFrom(src => src.ProductStock.Status))
+            .ForMember(dest => dest.EquipmentInformation, opt => opt.MapFrom(src => src.Equipment));
     }
 }
 
@@ -111,12 +112,12 @@ public static class SupplyRequestMapper
             EquipmentId = request.EquipmentId,
             CustomerId = request.CustomerId,
             DucaOrTransportOrder = request.DucaOrTransportOrder,
-            SupplyRequestItems = [.. request.Items.Select(item => item.ToSupplyRequestItemEntity(id, request.ReasonUse))]
+            SupplyRequestItems = [.. request.Items.Select(item => item.ToSupplyRequestItemEntity(id, request.ReasonUse, request.EquipmentId))]
         };
     }
 
     public static SupplyRequestItem ToSupplyRequestItemEntity(
-        this Commands.RegisterSupplyRequestItem command, Guid supplyRequestId, ReasonUse reasonUse)
+        this Commands.RegisterSupplyRequestItem command, Guid supplyRequestId, ReasonUse reasonUse, Guid? fallbackEquipmentId = null)
     {
         return new()
         {
@@ -125,6 +126,7 @@ public static class SupplyRequestMapper
             ProductStockId = command.ProductStockId,
             Amount = command.Amount,
             ReasonUse = reasonUse,
+            EquipmentId = command.EquipmentId ?? fallbackEquipmentId,
             SupplyRequestId = supplyRequestId
         };
     }

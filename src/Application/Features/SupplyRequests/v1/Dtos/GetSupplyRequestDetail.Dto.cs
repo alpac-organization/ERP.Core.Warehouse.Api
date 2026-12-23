@@ -42,4 +42,5 @@ public class ItemDetail
     public string? UnitMeasureName { get; set; }
     public string? CostCenterName { get; set; }
     public ProductStockStatus Status { get; set; }
+    public EquipmentInformation? EquipmentInformation { get; set; }
 }

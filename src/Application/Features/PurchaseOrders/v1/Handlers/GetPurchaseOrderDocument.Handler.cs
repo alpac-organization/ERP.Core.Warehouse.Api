@@ -121,8 +121,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
             }
 
             var isOperationalRequisition =
-                purchaseOrder.PurchaseRequest.RequestType == PurchaseRequestType.Requisition &&
-                purchaseOrder.PurchaseRequest.Destination == DestinationRequest.ServiceOrder;
+                purchaseOrder.PurchaseRequest.RequestType == PurchaseRequestType.Requisition
+                && purchaseOrder.PurchaseRequest.Destination == DestinationRequest.Operational;
 
             if (isOperationalRequisition && purchaseOrder.Status == PurchaseOrderStatus.Pending)
             {

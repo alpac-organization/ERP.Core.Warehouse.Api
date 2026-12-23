@@ -21,7 +21,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.RequiresInventoryEntry, opt => opt.MapFrom(src =>
                     src.PurchaseRequest != null
                     && src.PurchaseRequest.RequestType == PurchaseRequestType.Requisition
-                    && src.PurchaseRequest.Destination == DestinationRequest.ServiceOrder
+                    && src.PurchaseRequest.Destination == DestinationRequest.Operational
                     && src.PurchaseOrderItems.Any(item => item.DeletedAt == null)
                     && src.PurchaseOrderItems
                         .Where(item => item.DeletedAt == null)
@@ -71,7 +71,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.RequiresInventoryEntry, opt => opt.MapFrom(src =>
                     src.PurchaseRequest != null
                     && src.PurchaseRequest.RequestType == PurchaseRequestType.Requisition
-                    && src.PurchaseRequest.Destination == DestinationRequest.ServiceOrder
+                    && src.PurchaseRequest.Destination == DestinationRequest.Operational
                     && src.PurchaseOrderItems.Any(item => item.DeletedAt == null)
                     && src.PurchaseOrderItems
                         .Where(item => item.DeletedAt == null)

@@ -44,7 +44,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Valida
                 .WithMessage("El destino de la solicitud no es válido.");
 
             RuleFor(x => x.Destination)
-                .Must(destination => destination != DestinationRequest.ServiceOrder)
+                .Must(destination => destination != DestinationRequest.Operational)
                 .When(x => x.RequestType != PurchaseRequestType.Requisition)
                 .WithMessage("Las solicitudes mensuales o eventuales no pueden ser de tipo operacional.");
 
