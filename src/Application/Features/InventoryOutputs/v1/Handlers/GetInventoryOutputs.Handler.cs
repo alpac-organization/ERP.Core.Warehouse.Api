@@ -52,9 +52,8 @@ public class GetInventoryOutputsHandler(IUnitOfWork unitOfWork, IErrorManager er
             .Include(output => output.Branch)
             .Include(output => output.WorkArea)
             .Include(output => output.CostCenter)
-            .Include(output => output.SupplyRequest)
-                .ThenInclude(sr => sr.SupplyRequestItems)
-            .Include(output => output.FuelRequest)
+            .Include(output => output.InventoryOutputRequest)
+                .ThenInclude(r => r.Items)
             .Include(output => output.ReasonsInventoryRemoval)
             .OrderByDescending(output => output.CreatedAt)
             .Skip((request.PageNumber - 1) * request.PageSize)
@@ -99,11 +98,9 @@ public class GetInventoryOutputsHandler(IUnitOfWork unitOfWork, IErrorManager er
                 dto.DispatchedAt = entity.DispatchedAt;
                 dto.Observations = InventoryOutputEvidenceHelper.ExtractObservations(entity.Observations);
 
-                var totalDispatched = entity.FuelRequest != null
-                    ? entity.FuelRequest.RequestedQuantity
-                    : entity.SupplyRequest?.SupplyRequestItems
-                        .Where(i => i.IsActive && i.DeletedAt == null)
-                        .Sum(i => i.Amount) ?? 0m;
+                var totalDispatched = entity.InventoryOutputRequest?.Items
+                    .Where(i => i.IsActive && i.DeletedAt == null)
+                    .Sum(i => i.RequestedQuantity) ?? 0m;
 
                 var returnInfo = returnsLookup.GetValueOrDefault(dto.InventoryOutputId);
                 dto.TotalDispatchedQuantity = totalDispatched;
@@ -130,24 +127,22 @@ public class GetInventoryOutputsHandler(IUnitOfWork unitOfWork, IErrorManager er
 
         if (!string.IsNullOrEmpty(request.RequestType) &&
             request.RequestType.Equals("Supply", StringComparison.OrdinalIgnoreCase))
-            query = query.Where(output => output.SupplyRequestId.HasValue);
+            query = query.Where(output => output.InventoryOutputRequest.RequestType == OutputRequestType.Supply);
 
         if (!string.IsNullOrEmpty(request.RequestType) &&
             request.RequestType.Equals("Fuel", StringComparison.OrdinalIgnoreCase))
-            query = query.Where(output => output.FuelRequestId.HasValue);
+            query = query.Where(output => output.InventoryOutputRequest.RequestType == OutputRequestType.Fuel);
 
         if (request.Status.HasValue)
             query = query.Where(output => output.Status == request.Status.Value);
 
         if (!string.IsNullOrEmpty(request.SupplyRequestCode))
-            query = query.Where(output => output.SupplyRequest != null
-                && output.SupplyRequest.Code != null
-                && output.SupplyRequest.Code.Contains(request.SupplyRequestCode));
+            query = query.Where(output => output.InventoryOutputRequest.RequestType == OutputRequestType.Supply
+                && output.InventoryOutputRequest.Code.Contains(request.SupplyRequestCode));
 
         if (!string.IsNullOrEmpty(request.FuelRequestCode))
-            query = query.Where(output => output.FuelRequest != null
-                && output.FuelRequest.Code != null
-                && output.FuelRequest.Code.Contains(request.FuelRequestCode));
+            query = query.Where(output => output.InventoryOutputRequest.RequestType == OutputRequestType.Fuel
+                && output.InventoryOutputRequest.Code.Contains(request.FuelRequestCode));
 
         if (request.ReasonInventoryRemovalId.HasValue)
             query = query.Where(output => output.ReasonsInventoryRemovalId == request.ReasonInventoryRemovalId.Value);

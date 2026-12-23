@@ -84,54 +84,30 @@ public static class StockReservationHelper
             return result;
         }
 
-        var supplyReserved = await unitOfWork.SupplyRequestItems.Entities
+        var reserved = await unitOfWork.InventoryOutputRequestItems.Entities
             .AsNoTracking()
             .Where(item =>
                 item.DeletedAt == null &&
                 item.IsActive &&
                 productStockIds.Contains(item.ProductStockId) &&
-                item.SupplyRequest.DeletedAt == null &&
-                item.SupplyRequest.OutflowStatus != OutflowStatus.Annuled &&
-                item.SupplyRequest.OutflowStatus != OutflowStatus.DispatchCancelled &&
-                (item.SupplyRequest.InventoryOutput == null ||
-                 (item.SupplyRequest.InventoryOutput.DeletedAt == null &&
-                  item.SupplyRequest.InventoryOutput.Status != InventoryOutputsStatus.Dispatched &&
-                  item.SupplyRequest.InventoryOutput.Status != InventoryOutputsStatus.Rejected)))
+                item.InventoryOutputRequest.DeletedAt == null &&
+                item.InventoryOutputRequest.OutflowStatus != OutflowStatus.Annuled &&
+                item.InventoryOutputRequest.OutflowStatus != OutflowStatus.DispatchCancelled &&
+                (item.InventoryOutputRequest.InventoryOutput == null ||
+                 (item.InventoryOutputRequest.InventoryOutput.DeletedAt == null &&
+                  item.InventoryOutputRequest.InventoryOutput.Status != InventoryOutputsStatus.Dispatched &&
+                  item.InventoryOutputRequest.InventoryOutput.Status != InventoryOutputsStatus.Rejected)))
             .GroupBy(item => item.ProductStockId)
             .Select(group => new
             {
                 ProductStockId = group.Key,
-                Quantity = group.Sum(item => item.Amount)
+                Quantity = group.Sum(item => item.RequestedQuantity)
             })
             .ToListAsync(ct);
 
-        foreach (var entry in supplyReserved)
+        foreach (var entry in reserved)
         {
             result[entry.ProductStockId] = entry.Quantity;
-        }
-
-        var fuelReserved = await unitOfWork.FuelRequests.Entities
-            .AsNoTracking()
-            .Where(fr =>
-                fr.DeletedAt == null &&
-                productStockIds.Contains(fr.ProductStockId) &&
-                fr.OutflowStatus != OutflowStatus.Annuled &&
-                fr.OutflowStatus != OutflowStatus.DispatchCancelled &&
-                (fr.InventoryOutput == null ||
-                 (fr.InventoryOutput.DeletedAt == null &&
-                  fr.InventoryOutput.Status != InventoryOutputsStatus.Dispatched &&
-                  fr.InventoryOutput.Status != InventoryOutputsStatus.Rejected)))
-            .GroupBy(fr => fr.ProductStockId)
-            .Select(group => new
-            {
-                ProductStockId = group.Key,
-                Quantity = group.Sum(fr => fr.RequestedQuantity)
-            })
-            .ToListAsync(ct);
-
-        foreach (var entry in fuelReserved)
-        {
-            result[entry.ProductStockId] = result.GetValueOrDefault(entry.ProductStockId) + entry.Quantity;
         }
 
         return result;

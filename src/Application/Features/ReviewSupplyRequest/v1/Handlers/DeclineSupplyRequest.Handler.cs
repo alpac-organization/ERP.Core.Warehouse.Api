@@ -32,97 +32,42 @@ public class DeclineSupplyRequestHandler(
             return _errorManager.ThrowBadRequest<Unit>(
                 "No tienes permiso para esta acción.", "ERP:USER_NOT_AUTOIZED");
 
-        if (IsFuelRequest(request.Code))
-            return await DeclineFuelRequestAsync(request, access, ct);
+        var outputRequest = await _unitOfWork.InventoryOutputRequests.Entities
+            .Include(r => r.Items)
+            .FirstOrDefaultAsync(r => r.Id == request.SupplyRequestId && r.DeletedAt == null, ct);
 
-        return await DeclineSupplyRequestAsync(request, access, ct);
-    }
-
-    private static bool IsFuelRequest(string code) =>
-        code.StartsWith("FR", StringComparison.OrdinalIgnoreCase);
-
-    private async Task<Unit> DeclineFuelRequestAsync(
-        DeclineSupplyRequestCommand request, AccessValidationResult<Unit> access, CancellationToken ct)
-    {
-        var fuelRequest = await _unitOfWork.FuelRequests.Entities
-            .FirstOrDefaultAsync(fr => fr.Id == request.SupplyRequestId && fr.DeletedAt == null, ct);
-
-        if (fuelRequest is null)
+        if (outputRequest is null)
             return _errorManager.ThrowNotFound<Unit>("La solicitud no fue encontrada.", "ERP:REQUEST_NOT_FOUND");
 
-        if (!string.Equals(fuelRequest.Code, request.Code, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(outputRequest.Code, request.Code, StringComparison.OrdinalIgnoreCase))
             return _errorManager.ThrowBadRequest<Unit>(
                 "El código no corresponde a la solicitud.", "ERP:REQUEST_CODE_MISMATCH");
 
-        if (fuelRequest.OutflowStatus != OutflowStatus.PendingReview)
+        if (outputRequest.OutflowStatus != OutflowStatus.PendingReview)
             return _errorManager.ThrowBadRequest<Unit>(
                 "La solicitud no está en pendiente de revisión.", "ERP:REQUEST_NOT_PENDING_REVIEW");
 
-        logger.LogInformation("📝 Rechazando solicitud de combustible.");
+        logger.LogInformation("📝 Rechazando solicitud de salida {Code} ({Type}).", outputRequest.Code, outputRequest.RequestType);
 
-        // Revertir la reserva de stock (galones) y actualizar estado
-        var revertedByStock = new Dictionary<Guid, decimal>
-        {
-            [fuelRequest.ProductStockId] = fuelRequest.RequestedQuantity
-        };
-        await StockReservationHelper.RevertStockAsync(_unitOfWork, revertedByStock, ct);
-
-        try
-        {
-            fuelRequest.OutflowStatus = OutflowStatus.Annuled;
-            fuelRequest.AnnulledByUserChiefId = access.Profile.UserId;
-            await _unitOfWork.FuelRequests.UpdateAsync(fuelRequest);
-            await _unitOfWork.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex)
-        {
-            logger.LogError(ex, "Error de persistencia al rechazar la solicitud de combustible.");
-            return _errorManager.ThrowBadRequest<Unit>(
-                "No se pudo rechazar la solicitud de combustible.", "ERP:FUEL_REQUEST_DECLINE_PERSISTENCE_ERROR");
-        }
-
-        return Unit.Value;
-    }
-
-    private async Task<Unit> DeclineSupplyRequestAsync(
-        DeclineSupplyRequestCommand request, AccessValidationResult<Unit> access, CancellationToken ct)
-    {
-        var supplyRequest = await _unitOfWork.SupplyRequests.Entities
-            .Include(sr => sr.SupplyRequestItems)
-            .FirstOrDefaultAsync(sr => sr.Id == request.SupplyRequestId && sr.DeletedAt == null, ct);
-
-        if (supplyRequest is null)
-            return _errorManager.ThrowNotFound<Unit>("La solicitud no fue encontrada.", "ERP:REQUEST_NOT_FOUND");
-
-        if (!string.Equals(supplyRequest.Code, request.Code, StringComparison.OrdinalIgnoreCase))
-            return _errorManager.ThrowBadRequest<Unit>(
-                "El código no corresponde a la solicitud.", "ERP:REQUEST_CODE_MISMATCH");
-
-        if (supplyRequest.OutflowStatus != OutflowStatus.PendingReview)
-            return _errorManager.ThrowBadRequest<Unit>(
-                "La solicitud no está en pendiente de revisión.", "ERP:REQUEST_NOT_PENDING_REVIEW");
-
-        logger.LogInformation("📝 Rechazando solicitud de insumos.");
-
-        // Revertir la reserva de stock (por cada ítem) y actualizar estado
-        var revertedByStock = supplyRequest.SupplyRequestItems
+        var revertedByStock = outputRequest.Items
+            .Where(i => i.IsActive && i.DeletedAt == null)
             .GroupBy(i => i.ProductStockId)
-            .ToDictionary(g => g.Key, g => g.Sum(i => i.Amount));
+            .ToDictionary(g => g.Key, g => g.Sum(i => i.RequestedQuantity));
 
         await StockReservationHelper.RevertStockAsync(_unitOfWork, revertedByStock, ct);
 
         try
         {
-            supplyRequest.OutflowStatus = OutflowStatus.Annuled;
-            supplyRequest.AnnulledByUserChiefId = access.Profile.UserId;
-            await _unitOfWork.SupplyRequests.UpdateAsync(supplyRequest);
+            outputRequest.OutflowStatus = OutflowStatus.Annuled;
+            outputRequest.AnnulledByUserChiefId = access.Profile.UserId;
+            await _unitOfWork.InventoryOutputRequests.UpdateAsync(outputRequest);
             await _unitOfWork.SaveChangesAsync(ct);
         }
         catch (DbUpdateException ex)
         {
-            logger.LogError(ex, "Error de persistencia al rechazar la solicitud de insumos.");
+            logger.LogError(ex, "Error de persistencia al rechazar la solicitud {Code}.", outputRequest.Code);
             return _errorManager.ThrowBadRequest<Unit>(
-                "No se pudo rechazar la solicitud de insumos.", "ERP:SUPPLY_REQUEST_DECLINE_PERSISTENCE_ERROR");
+                "No se pudo rechazar la solicitud.", "ERP:SUPPLY_REQUEST_DECLINE_PERSISTENCE_ERROR");
         }
 
         return Unit.Value;

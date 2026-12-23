@@ -19,32 +19,27 @@ public class GetSupplyRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManage
         var access = await ValidateAccessAsync(request.UserId, request.CompanyId, request.ModuleCode, ct);
         if (!access.IsSuccess) return access.ErrorResponse!;
 
-        var supplyRequestsDetail = await _unitOfWork.SupplyRequests.Entities
+        var supplyRequestsDetail = await _unitOfWork.InventoryOutputRequests.Entities
             .Include(sr => sr.User)
             .Include(sr => sr.WorkArea)
             .Include(sr => sr.CostCenter)
             .Include(sr => sr.Branch)
             .Include(sr => sr.Warehouse)
-            .Include(sr => sr.OperationalOrder)
-            .Include(sr => sr.Equipment)
-                .ThenInclude(e => e!.EquipmentType)
-            .Include(sr => sr.Equipment)
-                .ThenInclude(e => e!.FuelTypes)
             .Include(sr => sr.Customer)
             .Include(sr => sr.InventoryOutput)
-            .Include(sr => sr.SupplyRequestItems)
+            .Include(sr => sr.Items)
                 .ThenInclude(sri => sri.ProductStock)
                     .ThenInclude(ps => ps.Product)
-            .Include(sr => sr.SupplyRequestItems)
+            .Include(sr => sr.Items)
                 .ThenInclude(sri => sri.ProductStock)
                     .ThenInclude(ps => ps.UnitMeasure)
-            .Include(sr => sr.SupplyRequestItems)
+            .Include(sr => sr.Items)
                 .ThenInclude(sri => sri.ProductStock)
                     .ThenInclude(ps => ps.CostCenter)
-            .Include(sr => sr.SupplyRequestItems)
+            .Include(sr => sr.Items)
                 .ThenInclude(sri => sri.Equipment)
                     .ThenInclude(e => e!.EquipmentType)
-            .Include(sr => sr.SupplyRequestItems)
+            .Include(sr => sr.Items)
                 .ThenInclude(sri => sri.Equipment)
                     .ThenInclude(e => e!.FuelTypes)
             .Where(sr => sr.Id == request.SupplyRequestId && sr.DeletedAt == null)
@@ -71,11 +66,12 @@ public class GetSupplyRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManage
         supplyRequestsMapped.ApprovedByUserChiefName = approvedByUserChief?.Fullname;
         supplyRequestsMapped.ApprovedByUserChiefPictureUrl = approvedByUserChief?.PictureUrl;
         supplyRequestsMapped.AnnulledByUserChiefName = annulledByUserChief?.Fullname;
+        supplyRequestsMapped.ApprovedAt = supplyRequestsDetail.ApprovedAt;
 
         var output = supplyRequestsDetail.InventoryOutput;
         if (output is not null && output.DeletedAt == null)
         {
-            supplyRequestsMapped.ApprovedAt = output.CreatedAt;
+            supplyRequestsMapped.ApprovedAt ??= output.CreatedAt;
             supplyRequestsMapped.InventoryOutputId = output.Id;
             supplyRequestsMapped.InventoryOutputCode = output.Code;
             supplyRequestsMapped.InventoryOutputStatus = output.Status;
@@ -120,6 +116,5 @@ public class GetSupplyRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManage
         }
 
         return supplyRequestsMapped;
-
     }
 }

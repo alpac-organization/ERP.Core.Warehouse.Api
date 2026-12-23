@@ -15,7 +15,8 @@ using ERP.Core.Warehouse.Api.Application.Features.FuelRequests.v1.Queries;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.FuelRequests.v1.Handlers;
 
-public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorManager, IMapper mapper) : BaseValidatorHandler<GetFuelRequestsQuery, PagedResponse<GetFuelRequestDto>>(unitOfWork, errorManager)
+public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorManager, IMapper mapper)
+    : BaseValidatorHandler<GetFuelRequestsQuery, PagedResponse<GetFuelRequestDto>>(unitOfWork, errorManager)
 {
     public override async Task<PagedResponse<GetFuelRequestDto>> Handle(GetFuelRequestsQuery request, CancellationToken ct)
     {
@@ -29,7 +30,8 @@ public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorM
         var branchId = access.Profile.BranchId;
         var isAdministrator = access.Role?.RoleType == RoleType.Administrator;
 
-        var fuelRequestsQuery = _unitOfWork.FuelRequests.Entities
+        var fuelRequestsQuery = _unitOfWork.InventoryOutputRequests.Entities
+            .Where(r => r.RequestType == OutputRequestType.Fuel)
             .ApplyBaseSupplyRequestFilter(branchId, request.Code, request.Status, isAdministrator, request.CompanyId)
             .AsNoTracking();
 
@@ -41,10 +43,14 @@ public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorM
         var fuelRequests = await fuelRequestsQuery
             .Include(fr => fr.User)
             .Include(fr => fr.WorkArea)
-            .Include(fr => fr.Equipment)
-            .Include(fr => fr.ProductStock)
-                .ThenInclude(ps => ps.Product)
-            .Include(fr => fr.UnitMeasure)
+            .Include(fr => fr.Items)
+                .ThenInclude(i => i.Equipment)
+            .Include(fr => fr.Items)
+                .ThenInclude(i => i.ProductStock)
+                    .ThenInclude(ps => ps.Product)
+            .Include(fr => fr.Items)
+                .ThenInclude(i => i.ProductStock)
+                    .ThenInclude(ps => ps.UnitMeasure)
             .Include(fr => fr.InventoryOutput)
             .OrderByDescending(fr => fr.CreatedAt)
             .Skip((request.PageNumber - 1) * request.PageSize)
@@ -81,8 +87,11 @@ public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorM
                 if (fr.InventoryOutput is not { DeletedAt: null, Status: InventoryOutputsStatus.Dispatched }) continue;
                 if (!isAdmin && fr.RequestedByUserId != request.UserId) continue;
 
+                var totalDispatched = fr.Items
+                    .Where(i => i.IsActive && i.DeletedAt == null)
+                    .Sum(i => i.RequestedQuantity);
                 var totalReturned = returnedByOutput.GetValueOrDefault(fr.InventoryOutput.Id, 0m);
-                dto.CanGenerateReturn = fr.RequestedQuantity > totalReturned;
+                dto.CanGenerateReturn = totalDispatched > totalReturned;
             }
         }
 
@@ -94,12 +103,15 @@ public class GetFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager errorM
         );
     }
 
-    private static IQueryable<FuelRequest> ApplyRequestFilters(IQueryable<FuelRequest> query,
+    private static IQueryable<InventoryOutputRequest> ApplyRequestFilters(
+        IQueryable<InventoryOutputRequest> query,
         GetFuelRequestsQuery request)
     {
-        if (request.EquipmentId.HasValue) query = query.Where(fr => fr.EquipmentId == request.EquipmentId);
+        if (request.EquipmentId.HasValue)
+            query = query.Where(fr => fr.Items.Any(i => i.EquipmentId == request.EquipmentId.Value));
 
-        if (request.ProductStockId.HasValue) query = query.Where(fr => fr.ProductStockId == request.ProductStockId);
+        if (request.ProductStockId.HasValue)
+            query = query.Where(fr => fr.Items.Any(i => i.ProductStockId == request.ProductStockId.Value));
 
         return query;
     }

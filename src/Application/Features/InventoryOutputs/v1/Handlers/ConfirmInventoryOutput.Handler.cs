@@ -114,9 +114,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
                 return (access, null, _errorManager.ThrowForbidden<Unit>("No tiene acceso para realizar esta acción", "ERP:INVALID_ACCESS"));
 
             var output = await _unitOfWork.InventoryOutputs.Entities
-                .Include(o => o.SupplyRequest)
-                    .ThenInclude(s => s.SupplyRequestItems)
-                .Include(o => o.FuelRequest)
+                .Include(o => o.InventoryOutputRequest)
+                    .ThenInclude(r => r.Items)
                 .FirstOrDefaultAsync(o => o.Id == request.InventoryOutputId && o.DeletedAt == null, ct);
 
             if (output is null)
@@ -169,26 +168,14 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
         {
             var requestedByStock = new Dictionary<Guid, decimal>();
 
-            if (output.SupplyRequest is not null)
+            if (output.InventoryOutputRequest is not null)
             {
-                foreach (var item in output.SupplyRequest.SupplyRequestItems)
+                foreach (var item in output.InventoryOutputRequest.Items)
                 {
-                    if (!item.IsActive) continue;
-                    if (requestedByStock.TryGetValue(item.ProductStockId, out var current))
-                        requestedByStock[item.ProductStockId] = current + item.Amount;
-                    else
-                        requestedByStock[item.ProductStockId] = item.Amount;
+                    if (!item.IsActive || item.DeletedAt != null) continue;
+                    requestedByStock[item.ProductStockId] =
+                        requestedByStock.GetValueOrDefault(item.ProductStockId) + item.RequestedQuantity;
                 }
-            }
-
-            if (output.FuelRequest is not null)
-            {
-                var stockId = output.FuelRequest.ProductStockId;
-                var qty = output.FuelRequest.RequestedQuantity;
-                if (requestedByStock.TryGetValue(stockId, out var current))
-                    requestedByStock[stockId] = current + qty;
-                else
-                    requestedByStock[stockId] = qty;
             }
 
             return requestedByStock;

@@ -420,9 +420,7 @@ public class GetKardexReportHandler(
             .Include(k => k.InventoryEntry)
                 .ThenInclude(e => e!.InventoryReturn)
             .Include(k => k.InventoryOutput)
-                .ThenInclude(o => o!.SupplyRequest)
-            .Include(k => k.InventoryOutput)
-                .ThenInclude(o => o!.FuelRequest)
+                .ThenInclude(o => o!.InventoryOutputRequest)
             .Where(k => k.DeletedAt == null)
             .Where(k =>
                 k.MovementType == KardexMovementType.Buys ||
@@ -471,10 +469,10 @@ public class GetKardexReportHandler(
         if (movement.ReferenceType is ReferenceType.FT or ReferenceType.BL or ReferenceType.RQ)
             return movement.ReferenceType;
 
-        if (movement.InventoryOutput?.FuelRequestId.HasValue == true)
+        if (movement.InventoryOutput?.InventoryOutputRequest?.RequestType == OutputRequestType.Fuel)
             return ReferenceType.BL;
 
-        if (movement.InventoryOutput?.SupplyRequestId.HasValue == true)
+        if (movement.InventoryOutput?.InventoryOutputRequest?.RequestType == OutputRequestType.Supply)
             return ReferenceType.RQ;
 
         if (movement.InventoryEntryId.HasValue)
@@ -494,8 +492,8 @@ public class GetKardexReportHandler(
         var raw = referenceType switch
         {
             ReferenceType.FT => movement.InventoryEntry?.InvoiceNumber,
-            ReferenceType.RQ => movement.InventoryOutput?.SupplyRequest?.Code,
-            ReferenceType.BL => movement.InventoryOutput?.FuelRequest?.Code,
+            ReferenceType.RQ => movement.InventoryOutput?.InventoryOutputRequest?.Code,
+            ReferenceType.BL => movement.InventoryOutput?.InventoryOutputRequest?.Code,
             _ => null
         };
 

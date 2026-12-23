@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Inventory;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
@@ -22,9 +23,7 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
         var entity = await _unitOfWork.InventoryReturns.Entities
             .AsNoTracking()
             .Include(r => r.InventoryOutput)
-                .ThenInclude(o => o.SupplyRequest)
-            .Include(r => r.InventoryOutput)
-                .ThenInclude(o => o.FuelRequest)
+                .ThenInclude(o => o.InventoryOutputRequest)
             .Include(r => r.Branch)
             .Include(r => r.WorkArea)
             .Include(r => r.CostCenter)
@@ -77,12 +76,10 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
             Code = entity.Code,
             InventoryOutputId = entity.InventoryOutputId,
             OutputCode = entity.InventoryOutput.Code,
-            RequestCode = entity.InventoryOutput.SupplyRequest?.Code ?? entity.InventoryOutput.FuelRequest?.Code,
-            RequestType = entity.InventoryOutput.SupplyRequestId.HasValue
-                ? "Supply"
-                : entity.InventoryOutput.FuelRequestId.HasValue
-                    ? "Fuel"
-                    : null,
+            RequestCode = entity.InventoryOutput.InventoryOutputRequest?.Code,
+            RequestType = entity.InventoryOutput.InventoryOutputRequest != null
+                ? (entity.InventoryOutput.InventoryOutputRequest.RequestType == OutputRequestType.Fuel ? "Fuel" : "Supply")
+                : null,
             Reason = entity.Reason,
             Status = entity.Status,
             ResolutionType = entity.ResolutionType,

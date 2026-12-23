@@ -38,15 +38,6 @@ public class RegisterFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager e
         var stockError = await ValidateFuelStockAsync(request.ProductStockId, request.RequestedQuantity, access.Profile.BranchId, access.Profile.CostCenterId, ct);
         if (stockError is not null) return stockError;
 
-        var productStock = await _unitOfWork.ProductStocks.Entities
-            .AsNoTracking()
-            .Where(ps => ps.Id == request.ProductStockId && ps.DeletedAt == null)
-            .Select(ps => new
-            {
-                ps.UnitMeasureId
-            })
-            .FirstAsync(ct);
-
         logger.LogInformation("📝Creando solicitud de combustible.");
 
         var (branchCode, branchCodeError) = await SupplyRequestSharedHelper.GetBranchCodeAsync(_unitOfWork, _errorManager, access.Profile.BranchId, ct);
@@ -88,9 +79,9 @@ public class RegisterFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager e
 
                 generatedCode = code;
 
-                var entity = request.ToFuelRequestEntity(access.Profile, code, productStock.UnitMeasureId);
+                var entity = request.ToFuelRequestEntity(access.Profile, code);
 
-                await _unitOfWork.FuelRequests.RegisterFuelRequest(entity);
+                await _unitOfWork.InventoryOutputRequests.RegisterInventoryOutputRequest(entity);
 
                 var reservedByStock = new Dictionary<Guid, decimal>
                 {
