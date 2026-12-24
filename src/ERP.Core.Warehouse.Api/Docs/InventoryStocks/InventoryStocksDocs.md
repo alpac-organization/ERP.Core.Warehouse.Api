@@ -1,4 +1,4 @@
-# Existencias de Inventario (Inventory Stocks)
+# Existencias de Inventario (Inventory Stocks) . 
 
 Documentación consolidada de los endpoints de existencias de inventario.
 
