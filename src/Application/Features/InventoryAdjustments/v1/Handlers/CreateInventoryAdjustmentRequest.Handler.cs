@@ -36,10 +36,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                     .ThenInclude(pc => pc.Branch)
                 .Include(l => l.ProductStock)
                     .ThenInclude(ps => ps.Product)
+                        .ThenInclude(p => p.UnitMeasure)
                 .Include(l => l.ProductStock)
                     .ThenInclude(ps => ps.CostCenter)
-                .Include(l => l.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure)
                 .Where(l =>
                     l.Id == request.PhysicalCountLineId &&
                     l.PhysicalCountId == request.PhysicalCountId &&

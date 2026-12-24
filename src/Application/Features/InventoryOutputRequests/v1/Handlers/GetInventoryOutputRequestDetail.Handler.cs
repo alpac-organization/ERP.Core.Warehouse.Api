@@ -41,9 +41,7 @@ public class GetInventoryOutputRequestDetailHandler(
             .Include(r => r.Items)
                 .ThenInclude(i => i.ProductStock)
                     .ThenInclude(ps => ps.Product)
-            .Include(r => r.Items)
-                .ThenInclude(i => i.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure)
+                        .ThenInclude(p => p.UnitMeasure)
             .Include(r => r.Items)
                 .ThenInclude(i => i.ProductStock)
                     .ThenInclude(ps => ps.CostCenter)
@@ -157,7 +155,7 @@ public class GetInventoryOutputRequestDetailHandler(
             ProductStockName = firstItem?.ProductStock?.Product?.ProductName,
             RequestedQuantity = firstQty,
             RequestedQuantityLitters = firstQty * 3.78541m,
-            UnitMeasureSymbol = firstItem?.ProductStock?.UnitMeasure?.Symbol,
+            UnitMeasureSymbol = firstItem?.ProductStock?.Product?.UnitMeasure?.Symbol,
             Mileage = firstItem?.MileageKm,
             EngineHours = firstItem?.EngineHours,
             PreviousMileage = previousMileage,

@@ -87,10 +87,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     .ThenInclude(ret => ret!.Items)
                         .ThenInclude(item => item.ProductStock)
                             .ThenInclude(ps => ps.Product)
-                .Include(entry => entry.InventoryReturn)
-                    .ThenInclude(ret => ret!.Items)
-                        .ThenInclude(item => item.ProductStock)
-                            .ThenInclude(ps => ps.UnitMeasure)
+                                .ThenInclude(p => p.UnitMeasure)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(order => order!.Supplier)
                 .Include(entry => entry.PurchaseOrder)
@@ -648,9 +645,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     UnitPrice = unitCost,
                     OriginalCurrency = Currency.NIO,
                     OriginalUnitPrice = Math.Round(unitCost, 2, MidpointRounding.AwayFromZero),
-                    UnitMeasureId = stock.UnitMeasureId,
-                    UnitMeasureName = stock.UnitMeasure?.Name,
-                    UnitMeasureSymbol = stock.UnitMeasure?.Symbol,
+                    UnitMeasureId = stock.Product?.UnitMeasureId ?? Guid.Empty,
+                    UnitMeasureName = stock.Product?.UnitMeasure?.Name,
+                    UnitMeasureSymbol = stock.Product?.UnitMeasure?.Symbol,
                     CostCenterId = inventoryReturn.CostCenterId,
                     CostCenterName = inventoryReturn.CostCenter?.CostCenterName,
                     CostCenterCode = inventoryReturn.CostCenter?.CostCenterCode,

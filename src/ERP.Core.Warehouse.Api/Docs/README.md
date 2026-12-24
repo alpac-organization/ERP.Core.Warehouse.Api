@@ -89,17 +89,20 @@
 - [Registrar Entrada](InventoryEntries/RegisterInventoryEntryDocs.md)
 - [Anular Entrada](InventoryEntries/AnnulInventoryEntryDocs.md)
 
-### Solicitudes Operativas de Inventario
+### Solicitudes Unificadas de Salida (Insumos y Combustible)
+- [Solicitudes Unificadas de Salida](InventoryOutputRequests/InventoryOutputRequestsDocs.md) *(unificado — reemplaza SupplyRequests, FuelRequests y ReviewSupplyRequests)*
+
+### Solicitudes Operativas de Inventario *(legacy)*
 - [Listar Solicitudes](SupplyRequests/GetSupplyRequestsDocs.md)
 - [Detalle de Solicitud](SupplyRequests/GetSupplyRequestDetailDocs.md)
 - [Registrar Solicitud](SupplyRequests/RegisterSupplyRequestDocs.md)
 - [Registrar Solicitud Manual](SupplyRequests/RegisterSupplyRequestManualDocs.md)
 
-### Revisión de Solicitudes
+### Revisión de Solicitudes *(legacy)*
 - [Aprobar Solicitud](ReviewSupplyRequests/ApproveSupplyRequestDocs.md)
 - [Rechazar Solicitud](ReviewSupplyRequests/DeclineSupplyRequestDocs.md)
 
-### Combustible
+### Combustible *(legacy)*
 - [Listar Solicitudes de Combustible](FuelRequests/GetFuelRequestsDocs.md)
 - [Detalle de Solicitud de Combustible](FuelRequests/GetFuelRequestDetailDocs.md)
 - [Registrar Solicitud de Combustible](FuelRequests/RegisterFuelRequestDocs.md)
@@ -192,7 +195,8 @@
 - [Detalle de Orden de Servicio](ServiceOrders/GetServiceOrderDetailsDocs.md) *(pendiente)*
 
 ### Inventario
-- *(pendiente de documentar: KardexMovement)*
+- [Índice Consolidado de Endpoints de Inventario (45 endpoints)](Inventory/InventoryEndpointsIndexDocs.md)
+- [Movimientos de Kardex](KardexMovement/KardexMovementDocs.md)
 - [Reportes de Inventario](InventoryReports/InventoryReportsDocs.md)
 - [Devoluciones de Inventario](InventoryReturns/InventoryReturnsDocs.md)
 - [Existencias de Inventario](InventoryStocks/InventoryStocksDocs.md)

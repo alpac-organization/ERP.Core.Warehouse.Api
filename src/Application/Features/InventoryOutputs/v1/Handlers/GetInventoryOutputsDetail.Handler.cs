@@ -61,10 +61,6 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                     .ThenInclude(item => item.ProductStock)
                         .ThenInclude(stock => stock.Product)
                             .ThenInclude(product => product.UnitMeasure)
-            .Include(o => o.InventoryOutputRequest)
-                .ThenInclude(r => r.Items)
-                    .ThenInclude(item => item.ProductStock)
-                        .ThenInclude(stock => stock.UnitMeasure)
             .Include(o => o.ReasonsInventoryRemoval)
             .Where(o => o.Id == request.InventoryOutputId && o.DeletedAt == null)
             .Where(o => o.Branch.CompanyId == request.CompanyId);
@@ -107,7 +103,8 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             .Include(r => r.ApprovedByUser)
             .Include(r => r.Items)
                 .ThenInclude(i => i.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure)
+                    .ThenInclude(ps => ps.Product)
+                        .ThenInclude(p => p.UnitMeasure)
             .Where(r => r.InventoryOutputRequestId == output.InventoryOutputRequestId && r.DeletedAt == null)
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync(ct);
@@ -126,12 +123,12 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
         {
             var activeItems = r.Items.Where(i => i.DeletedAt == null).ToList();
             var distinctUnitNames = activeItems
-                .Select(i => i.ProductStock?.UnitMeasure?.Name)
+                .Select(i => i.ProductStock?.Product?.UnitMeasure?.Name)
                 .Where(n => !string.IsNullOrWhiteSpace(n))
                 .Distinct()
                 .ToList();
             var distinctUnitSymbols = activeItems
-                .Select(i => i.ProductStock?.UnitMeasure?.Symbol)
+                .Select(i => i.ProductStock?.Product?.UnitMeasure?.Symbol)
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Distinct()
                 .ToList();
@@ -171,7 +168,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                 var dispatched = dispatchedByStock.GetValueOrDefault(stock.Id, 0m);
                 var returned = activeReturnedByStock.GetValueOrDefault(stock.Id, 0m);
                 var used = Math.Max(0m, dispatched - returned);
-                var unitMeasure = stock.UnitMeasure ?? stock.Product?.UnitMeasure;
+                var unitMeasure = stock.Product?.UnitMeasure;
 
                 return new InventoryOutputStockInformationDto
                 {
@@ -181,7 +178,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                     AvailableQuantity = stock.AvailableQuantity,
                     WeightedAverageCost = stock.WeightedAverageCost,
                     Status = stock.Status,
-                    UnitMeasureId = stock.UnitMeasureId,
+                    UnitMeasureId = stock.Product?.UnitMeasureId ?? Guid.Empty,
                     ReservedQuantity = reserved,
                     RealAvailableQuantity = stock.AvailableQuantity + reserved,
                     DispatchedQuantity = dispatched,

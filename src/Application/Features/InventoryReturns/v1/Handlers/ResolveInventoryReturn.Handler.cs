@@ -40,9 +40,7 @@ public class ResolveInventoryReturnHandler(
             .Include(r => r.Items)
                 .ThenInclude(i => i.ProductStock)
                     .ThenInclude(ps => ps.Product)
-            .Include(r => r.Items)
-                .ThenInclude(i => i.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure)
+                        .ThenInclude(p => p.UnitMeasure)
             .Where(r =>
                 r.Id == request.InventoryReturnId &&
                 r.DeletedAt == null &&
@@ -168,9 +166,9 @@ public class ResolveInventoryReturnHandler(
                 UnitPrice = unitCost,
                 OriginalCurrency = Currency.NIO,
                 OriginalUnitPrice = Math.Round(unitCost, 2, MidpointRounding.AwayFromZero),
-                UnitMeasureId = stock.UnitMeasureId,
-                UnitMeasureName = stock.UnitMeasure?.Name,
-                UnitMeasureSymbol = stock.UnitMeasure?.Symbol,
+                UnitMeasureId = stock.Product?.UnitMeasureId ?? Guid.Empty,
+                UnitMeasureName = stock.Product?.UnitMeasure?.Name,
+                UnitMeasureSymbol = stock.Product?.UnitMeasure?.Symbol,
                 CostCenterId = entity.CostCenterId,
                 CostCenterName = entity.CostCenter?.CostCenterName,
                 CostCenterCode = entity.CostCenter?.CostCenterCode,

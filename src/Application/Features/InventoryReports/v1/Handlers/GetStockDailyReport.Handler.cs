@@ -96,9 +96,9 @@ public class GetStockDailyReportHandler(IUnitOfWork unitOfWork, IErrorManager er
 
         return await query
             .Include(ps => ps.Product)
+                .ThenInclude(p => p.UnitMeasure)
             .Include(ps => ps.CostCenter)
                 .ThenInclude(cc => cc.WorkArea)
-            .Include(ps => ps.UnitMeasure)
             .Include(ps => ps.Product.Branch)
             .OrderBy(ps => ps.Product.Branch != null ? ps.Product.Branch.BranchName : "Sucursal no asignada")
             .ThenBy(ps => ps.Product.CostCenter != null && ps.Product.CostCenter.WorkArea != null ? ps.Product.CostCenter.WorkArea.WorkAreaName : "Área no asignada")

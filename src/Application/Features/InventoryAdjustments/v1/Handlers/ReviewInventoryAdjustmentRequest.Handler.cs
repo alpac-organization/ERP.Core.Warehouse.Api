@@ -38,8 +38,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 .Include(adj => adj.CostCenter)
                 .Include(adj => adj.ProductStock)
                     .ThenInclude(ps => ps.Product)
-                .Include(adj => adj.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure)
+                        .ThenInclude(p => p.UnitMeasure)
                 .Include(adj => adj.Collaborator)
                     .ThenInclude(c => c!.WorkingInformation)
                 .Where(adj =>

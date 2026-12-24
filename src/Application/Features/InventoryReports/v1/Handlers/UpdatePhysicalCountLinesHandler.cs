@@ -53,6 +53,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
             var ids = items.Select(i => i.PhysicalCountLineId).ToList();
 
             var lines = await _unitOfWork.PhysicalCountLines.Entities
+                .Include(l => l.ProductStock)
                 .Where(l => l.PhysicalCountId == request.PhysicalCountId && ids.Contains(l.Id))
                 .ToListAsync(ct);
 
@@ -81,6 +82,16 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
             foreach (var item in items)
             {
                 var line = linesById[item.PhysicalCountLineId];
+
+                // Conteo dinámico sin bloqueo: capturar el stock vivo exacto al instante de contar
+                // para calcular el delta real sin generar diferencias fantasma por movimientos concurrentes.
+                if (item.PhysicalStock.HasValue && line.ProductStock is not null)
+                {
+                    line.SystemStock = Math.Round(
+                        line.ProductStock.AvailableQuantity,
+                        3,
+                        MidpointRounding.AwayFromZero);
+                }
 
                 var source = new UpdatePhysicalCountLineSource
                 {
