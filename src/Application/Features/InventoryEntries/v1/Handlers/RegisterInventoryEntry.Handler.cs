@@ -436,7 +436,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                         AvailableQuantity = weightedCost.NewQuantity,
                         WeightedAverageCost = weightedCost.NewAverageCost,
                         Status = ResolveStockStatus(weightedCost.NewQuantity, 0m),
-                        UnitMeasureId = line.Product.UnitMeasureId,
                         ProductId = line.Product.Id,
                         CostCenterId = line.CostCenter.Id
                     };

@@ -200,9 +200,15 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 return ReferenceType.None;
             }
 
-            if (src.ReferenceType is ReferenceType.FT or ReferenceType.BL or ReferenceType.RQ)
+            if (src.ReferenceType is ReferenceType.FT or ReferenceType.BL or ReferenceType.RQ or ReferenceType.AJ)
             {
                 return src.ReferenceType;
+            }
+
+            if (src.InventoryAdjustmentRequestId.HasValue ||
+                src.MovementType is KardexMovementType.AdjustmentEntry or KardexMovementType.AdjustmentExit)
+            {
+                return ReferenceType.AJ;
             }
 
             if (src.InventoryOutput?.InventoryOutputRequest?.RequestType == OutputRequestType.Fuel)
@@ -239,7 +245,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 ReferenceType.RQ => src.InventoryOutput?.InventoryOutputRequest?.Code ?? src.InventoryOutput?.Code,
                 ReferenceType.FT => src.InventoryEntry?.PurchaseOrder?.PurchaseRequest?.Code
                     ?? src.InventoryEntry?.Code,
-                _ => src.InventoryOutput?.Code ?? src.InventoryEntry?.Code
+                ReferenceType.AJ => src.InventoryAdjustmentRequest?.Code,
+                _ => src.InventoryOutput?.Code ?? src.InventoryEntry?.Code ?? src.InventoryAdjustmentRequest?.Code
             };
         }
     }

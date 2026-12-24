@@ -741,6 +741,7 @@ public static class KardexExcelComposer
             ReferenceType.FT => "FT#",
             ReferenceType.RQ => "RQ#",
             ReferenceType.BL => "BL#",
+            ReferenceType.AJ => "AJ#",
             _ => null
         };
 

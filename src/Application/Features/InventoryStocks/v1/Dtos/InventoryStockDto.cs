@@ -14,7 +14,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Dtos
 
         public ProductInformation? ProductInformation { get; set; }
         public CostCenterInformation? CostCenterInformation { get; set;  }
-        public UnitMeasureInformation? UnitMeasureInformation { get; set; }
     }
     
     public class UnitMeasureInformation
@@ -34,6 +33,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Dtos
         public ProductUsageType ProductUsageType { get; set; }
 
         public CategoryInformation? CategoryInformation { get; set; }
+        public UnitMeasureInformation? UnitMeasureInformation { get; set; }
     }
 
     public class CategoryInformation

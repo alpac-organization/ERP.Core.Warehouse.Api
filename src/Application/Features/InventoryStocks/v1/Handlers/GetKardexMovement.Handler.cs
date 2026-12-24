@@ -115,10 +115,18 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Handler
                     ReferenceType.RQ => kardexQuery.Where(k =>
                         k.ReferenceType == ReferenceType.RQ ||
                         (k.InventoryOutput != null && k.InventoryOutput.InventoryOutputRequest.RequestType == OutputRequestType.Supply)),
+                    ReferenceType.AJ => kardexQuery.Where(k =>
+                        k.ReferenceType == ReferenceType.AJ ||
+                        k.InventoryAdjustmentRequestId != null ||
+                        k.MovementType == KardexMovementType.AdjustmentEntry ||
+                        k.MovementType == KardexMovementType.AdjustmentExit),
                     _ => kardexQuery.Where(k =>
                         k.ReferenceType == ReferenceType.None &&
                         k.InventoryEntryId == null &&
+                        k.InventoryAdjustmentRequestId == null &&
                         k.MovementType != KardexMovementType.Buys &&
+                        k.MovementType != KardexMovementType.AdjustmentEntry &&
+                        k.MovementType != KardexMovementType.AdjustmentExit &&
                         k.InventoryOutput == null)
                 };
             }
@@ -156,6 +164,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryStocks.v1.Handler
                         .ThenInclude(po => po!.PurchaseRequest)
                 .Include(kproduct => kproduct.InventoryOutput)
                     .ThenInclude(output => output!.InventoryOutputRequest)
+                .Include(kproduct => kproduct.InventoryAdjustmentRequest)
                 .Include(kproduct => kproduct.Product)
                     .ThenInclude(product => product.Category)
                 .Include(kproduct => kproduct.Product)

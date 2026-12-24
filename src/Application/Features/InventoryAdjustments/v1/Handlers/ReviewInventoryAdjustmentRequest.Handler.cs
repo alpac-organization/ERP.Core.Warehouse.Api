@@ -141,7 +141,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
             {
                 Id = Guid.NewGuid(),
                 KardexType = kardexType,
-                ReferenceType = ReferenceType.None,
+                ReferenceType = ReferenceType.AJ,
                 MovementType = adjustment.IsSurplus
                     ? KardexMovementType.AdjustmentEntry
                     : KardexMovementType.AdjustmentExit,
@@ -157,7 +157,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 ProductId = adjustment.ProductId,
                 MovementByUserId = request.UserId,
                 WorkAreaId = adjustment.WorkAreaId,
-                CostCenterId = adjustment.CostCenterId
+                CostCenterId = adjustment.CostCenterId,
+                InventoryAdjustmentRequestId = adjustment.Id
             };
 
             await _unitOfWork.Kardex.RegisterKardexMovement(kardex);

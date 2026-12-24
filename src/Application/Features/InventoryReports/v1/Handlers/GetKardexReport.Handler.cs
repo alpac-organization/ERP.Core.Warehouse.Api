@@ -421,15 +421,21 @@ public class GetKardexReportHandler(
                 .ThenInclude(e => e!.InventoryReturn)
             .Include(k => k.InventoryOutput)
                 .ThenInclude(o => o!.InventoryOutputRequest)
+            .Include(k => k.InventoryAdjustmentRequest)
             .Where(k => k.DeletedAt == null)
             .Where(k =>
                 k.MovementType == KardexMovementType.Buys ||
                 k.MovementType == KardexMovementType.Returns ||
-                k.MovementType == KardexMovementType.Exit)
+                k.MovementType == KardexMovementType.Exit ||
+                k.MovementType == KardexMovementType.AdjustmentEntry ||
+                k.MovementType == KardexMovementType.AdjustmentExit)
             .Where(k => productIds.Contains(k.ProductId))
             .Where(k => costCenterIds.Contains(k.CostCenterId))
             .Where(k =>
-                ((k.MovementType == KardexMovementType.Buys || k.MovementType == KardexMovementType.Returns) &&
+                ((k.MovementType == KardexMovementType.Buys ||
+                  k.MovementType == KardexMovementType.Returns ||
+                  k.MovementType == KardexMovementType.AdjustmentEntry ||
+                  k.MovementType == KardexMovementType.AdjustmentExit) &&
                  k.CostCenter.BranchId == branchId) ||
                 (k.MovementType == KardexMovementType.Exit &&
                  k.InventoryOutput != null &&
@@ -466,8 +472,12 @@ public class GetKardexReportHandler(
         if (movement.MovementType == KardexMovementType.Returns)
             return ReferenceType.None;
 
-        if (movement.ReferenceType is ReferenceType.FT or ReferenceType.BL or ReferenceType.RQ)
+        if (movement.ReferenceType is ReferenceType.FT or ReferenceType.BL or ReferenceType.RQ or ReferenceType.AJ)
             return movement.ReferenceType;
+
+        if (movement.InventoryAdjustmentRequestId.HasValue ||
+            movement.MovementType is KardexMovementType.AdjustmentEntry or KardexMovementType.AdjustmentExit)
+            return ReferenceType.AJ;
 
         if (movement.InventoryOutput?.InventoryOutputRequest?.RequestType == OutputRequestType.Fuel)
             return ReferenceType.BL;
@@ -494,6 +504,7 @@ public class GetKardexReportHandler(
             ReferenceType.FT => movement.InventoryEntry?.InvoiceNumber,
             ReferenceType.RQ => movement.InventoryOutput?.InventoryOutputRequest?.Code,
             ReferenceType.BL => movement.InventoryOutput?.InventoryOutputRequest?.Code,
+            ReferenceType.AJ => movement.InventoryAdjustmentRequest?.Code,
             _ => null
         };
 

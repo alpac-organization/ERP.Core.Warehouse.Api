@@ -299,6 +299,7 @@ public static class KardexPdfComposer
             ReferenceType.FT => "FT#",
             ReferenceType.BL => "BL#",
             ReferenceType.RQ => "RQ#",
+            ReferenceType.AJ => "AJ#",
             ReferenceType.None => null,
             _ => reference.ToString()
         };
