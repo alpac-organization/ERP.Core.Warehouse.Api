@@ -36,10 +36,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                     .ThenInclude(pc => pc.Branch)
                 .Include(l => l.ProductStock)
                     .ThenInclude(ps => ps.Product)
+                        .ThenInclude(p => p.UnitMeasure)
                 .Include(l => l.ProductStock)
                     .ThenInclude(ps => ps.CostCenter)
-                .Include(l => l.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure)
                 .Where(l =>
                     l.Id == request.PhysicalCountLineId &&
                     l.PhysicalCountId == request.PhysicalCountId &&
@@ -97,6 +96,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 return _errorManager.ThrowBadRequest<CreateInventoryAdjustmentRequestResponse>(
                     "Esta línea ya cuenta con una solicitud de ajuste pendiente o aprobada.",
                     "ERP:ADJUSTMENT_REQUEST_EXISTS");
+            }
+
+            if (isCollaboratorDeductible)
+            {
+                return _errorManager.ThrowBadRequest<CreateInventoryAdjustmentRequestResponse>(
+                    "El deducible a colaborador se encuentra deshabilitado temporalmente.",
+                    "ERP:COLLABORATOR_DEDUCTIBLE_DISABLED");
             }
 
             if (isCollaboratorDeductible)

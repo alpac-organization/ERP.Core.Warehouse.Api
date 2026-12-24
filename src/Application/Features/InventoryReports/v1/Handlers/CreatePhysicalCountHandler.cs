@@ -40,7 +40,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
                 .Select(pc => pc.Status)
                 .ToListAsync(ct);
 
-            if (recentStatuses.Any(status => status != PhysicalCountStatus.Completed))
+            if (recentStatuses.Any(status => status is not (PhysicalCountStatus.Completed or PhysicalCountStatus.Cancelled)))
             {
                 return _errorManager.ThrowBadRequest<CreatePhysicalCountResponse>(
                     "Ya existe un levantamiento pendiente, no se puede crear otro.",

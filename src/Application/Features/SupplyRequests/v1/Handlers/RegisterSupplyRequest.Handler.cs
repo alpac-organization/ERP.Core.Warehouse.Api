@@ -134,7 +134,7 @@ public class RegisterSupplyRequestsHandler(IUnitOfWork unitOfWork, IErrorManager
                 ps.Product.BranchId,
                 ps.CostCenterId,
                 Name = ps.Product.ProductName ?? ps.Product.Code,
-                Unit = ps.UnitMeasure.Symbol
+                Unit = ps.Product.UnitMeasure.Symbol
             })
             .ToListAsync(ct);
 
@@ -283,7 +283,7 @@ public class RegisterSupplyRequestManualHandler(IUnitOfWork unitOfWork, IErrorMa
                 ps.Product.BranchId,
                 ps.CostCenterId,
                 Name = ps.Product.ProductName ?? ps.Product.Code,
-                Unit = ps.UnitMeasure.Name ?? ps.UnitMeasure.Symbol,
+                Unit = ps.Product.UnitMeasure.Name ?? ps.Product.UnitMeasure.Symbol,
                 CategoryName = ps.Product.Category != null ? ps.Product.Category.Name : null,
                 CategoryCode = ps.Product.Category != null ? ps.Product.Category.Code : null
             })

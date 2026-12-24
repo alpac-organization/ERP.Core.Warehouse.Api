@@ -53,12 +53,12 @@ public class SupplyRequestsProfile : Profile
             .ForMember(dest => dest.ProductStockName, opt => opt.MapFrom(src => src.ProductStock.Product.ProductName))
             .ForMember(dest => dest.ProductCode, opt => opt.MapFrom(src => src.ProductStock.Product.Code))
             .ForMember(dest => dest.UnitMeasureSymbol, opt => opt.MapFrom(src =>
-                src.ProductStock != null && src.ProductStock.UnitMeasure != null
-                    ? src.ProductStock.UnitMeasure.Symbol
+                src.ProductStock != null && src.ProductStock.Product != null && src.ProductStock.Product.UnitMeasure != null
+                    ? src.ProductStock.Product.UnitMeasure.Symbol
                     : null))
             .ForMember(dest => dest.UnitMeasureName, opt => opt.MapFrom(src =>
-                src.ProductStock != null && src.ProductStock.UnitMeasure != null
-                    ? src.ProductStock.UnitMeasure.Name
+                src.ProductStock != null && src.ProductStock.Product != null && src.ProductStock.Product.UnitMeasure != null
+                    ? src.ProductStock.Product.UnitMeasure.Name
                     : null))
             .ForMember(dest => dest.CostCenterName, opt => opt.MapFrom(src =>
                 src.ProductStock != null && src.ProductStock.CostCenter != null

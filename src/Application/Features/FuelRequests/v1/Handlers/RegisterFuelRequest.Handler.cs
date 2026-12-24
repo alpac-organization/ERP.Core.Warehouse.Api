@@ -185,7 +185,7 @@ public class RegisterFuelRequestsHandler(IUnitOfWork unitOfWork, IErrorManager e
                 BranchId = ps.Product.BranchId,
                 CostCenterId = ps.CostCenterId,
                 Name = ps.Product.ProductName ?? ps.Product.Code,
-                Unit = ps.UnitMeasure.Symbol
+                Unit = ps.Product.UnitMeasure.Symbol
             })
             .FirstOrDefaultAsync(ct);
 

@@ -45,20 +45,17 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
             if (physicalCount.Status == PhysicalCountStatus.Completed)
             {
                 return _errorManager.ThrowBadRequest<bool>(
-                    "No se puede eliminar un levantamiento completado.",
+                    "No se puede cancelar un levantamiento completado.",
                     "ERP:PHYSICAL_COUNT_COMPLETED");
             }
 
-            var lines = await _unitOfWork.PhysicalCountLines.Entities
-                .Where(l => l.PhysicalCountId == physicalCount.Id)
-                .ToListAsync(ct);
-
-            if (lines.Count > 0)
+            if (physicalCount.Status == PhysicalCountStatus.Cancelled)
             {
-                await _unitOfWork.PhysicalCountLines.RemoveRangeAsync(lines);
+                return true;
             }
 
-            await _unitOfWork.PhysicalCounts.RemoveRangeAsync([physicalCount]);
+            physicalCount.Status = PhysicalCountStatus.Cancelled;
+            await _unitOfWork.PhysicalCounts.UpdateAsync(physicalCount);
             await _unitOfWork.SaveChangesAsync(ct);
 
             return true;

@@ -19,7 +19,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(d => d.ProductName, o => o.MapFrom(s => s.Product.ProductName))
                 .ForMember(d => d.ProductDescription, o => o.MapFrom(s => s.Product.Description))
                 .ForMember(d => d.InventoryStock, o => o.MapFrom(s => s.AvailableQuantity))
-                .ForMember(d => d.UnitMeasure, o => o.MapFrom(s => s.UnitMeasure.Symbol))
+                .ForMember(d => d.UnitMeasure, o => o.MapFrom(s => s.Product.UnitMeasure.Symbol))
                 .ForMember(d => d.MinimumStock, o => o.MapFrom(s => s.MinimumStock))
                 .ForMember(d => d.MaximumStock, o => o.MapFrom(s => s.MaximumStock));
 
@@ -30,7 +30,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(d => d.ProductDescription, o => o.MapFrom(s => s.Product.Description))
                 .ForMember(d => d.BranchName, o => o.MapFrom(s => s.Product.Branch != null ? s.Product.Branch.BranchName : null))
                 .ForMember(d => d.InventoryStock, o => o.MapFrom(s => s.AvailableQuantity))
-                .ForMember(d => d.UnitMeasure, o => o.MapFrom(s => s.UnitMeasure != null ? (s.UnitMeasure.Name ?? s.UnitMeasure.Symbol) : null))
+                .ForMember(d => d.UnitMeasure, o => o.MapFrom(s => s.Product.UnitMeasure != null ? (s.Product.UnitMeasure.Name ?? s.Product.UnitMeasure.Symbol) : null))
                 .ForMember(d => d.PhysicalStock, o => o.Ignore())
                 .ForMember(d => d.Difference, o => o.Ignore())
                 .ForMember(d => d.Observations, o => o.Ignore());
@@ -108,9 +108,9 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(d => d.ProductCode, o => o.MapFrom(s => s.ProductStock.Product.Code))
                 .ForMember(d => d.ProductName, o => o.MapFrom(s => s.ProductStock.Product.ProductName))
                 .ForMember(d => d.UnitMeasure, o => o.MapFrom(s =>
-                    s.ProductStock.UnitMeasure != null ? (s.ProductStock.UnitMeasure.Name ?? s.ProductStock.UnitMeasure.Symbol) : null))
+                    s.ProductStock.Product.UnitMeasure != null ? (s.ProductStock.Product.UnitMeasure.Name ?? s.ProductStock.Product.UnitMeasure.Symbol) : null))
                 .ForMember(d => d.UnitMeasureType, o => o.MapFrom(s =>
-                    s.ProductStock.UnitMeasure != null ? s.ProductStock.UnitMeasure.Type : (UnitMeasureType?)null))
+                    s.ProductStock.Product.UnitMeasure != null ? s.ProductStock.Product.UnitMeasure.Type : (UnitMeasureType?)null))
                 .ForMember(d => d.CountedByName, o => o.Ignore());
 
             // Inventario por Periodo
@@ -128,11 +128,15 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(d => d.DocumentCode, o => o.MapFrom(s => s.DocumentCode))
                 .ForMember(d => d.EntryUnits, o => o.MapFrom(s =>
                     s.Kardex.MovementType == KardexMovementType.Buys ||
-                    s.Kardex.MovementType == KardexMovementType.Returns
+                    s.Kardex.MovementType == KardexMovementType.Returns ||
+                    s.Kardex.MovementType == KardexMovementType.AdjustmentEntry
                         ? s.Kardex.Units
                         : 0m))
                 .ForMember(d => d.ExitUnits, o => o.MapFrom(s =>
-                    s.Kardex.MovementType == KardexMovementType.Exit ? s.Kardex.Units : 0m))
+                    s.Kardex.MovementType == KardexMovementType.Exit ||
+                    s.Kardex.MovementType == KardexMovementType.AdjustmentExit
+                        ? s.Kardex.Units
+                        : 0m))
                 .ForMember(d => d.UnitCost, o => o.MapFrom(s => s.Kardex.UnitCost))
                 .ForMember(d => d.TotalEntryCost, o => o.MapFrom(s => s.Kardex.TotalInput))
                 .ForMember(d => d.TotalExitCost, o => o.MapFrom(s => s.Kardex.TotalOutput))

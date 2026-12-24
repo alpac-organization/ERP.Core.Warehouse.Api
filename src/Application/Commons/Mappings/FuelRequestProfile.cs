@@ -50,7 +50,7 @@ public class FuelRequestsProfile : Profile
             .ForMember(dest => dest.ProductStockName, opt => opt.MapFrom(src =>
                 src.Items.Select(i => i.ProductStock != null && i.ProductStock.Product != null ? i.ProductStock.Product.ProductName : null).FirstOrDefault()))
             .ForMember(dest => dest.UnitMeasureSymbol, opt => opt.MapFrom(src =>
-                src.Items.Select(i => i.ProductStock != null && i.ProductStock.UnitMeasure != null ? i.ProductStock.UnitMeasure.Symbol : null).FirstOrDefault()))
+                src.Items.Select(i => i.ProductStock != null && i.ProductStock.Product != null && i.ProductStock.Product.UnitMeasure != null ? i.ProductStock.Product.UnitMeasure.Symbol : null).FirstOrDefault()))
             .ForMember(dest => dest.RequestedQuantity, opt => opt.MapFrom(src =>
                 src.Items.Select(i => i.RequestedQuantity).FirstOrDefault()))
             .ForMember(dest => dest.RequestedQuantityLitters, opt => opt.MapFrom(src =>

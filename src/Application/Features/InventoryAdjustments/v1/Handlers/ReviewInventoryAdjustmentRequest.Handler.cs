@@ -38,8 +38,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 .Include(adj => adj.CostCenter)
                 .Include(adj => adj.ProductStock)
                     .ThenInclude(ps => ps.Product)
-                .Include(adj => adj.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure)
+                        .ThenInclude(p => p.UnitMeasure)
                 .Include(adj => adj.Collaborator)
                     .ThenInclude(c => c!.WorkingInformation)
                 .Where(adj =>
@@ -142,7 +141,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
             {
                 Id = Guid.NewGuid(),
                 KardexType = kardexType,
-                ReferenceType = ReferenceType.None,
+                ReferenceType = ReferenceType.AJ,
                 MovementType = adjustment.IsSurplus
                     ? KardexMovementType.AdjustmentEntry
                     : KardexMovementType.AdjustmentExit,
@@ -158,20 +157,28 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                 ProductId = adjustment.ProductId,
                 MovementByUserId = request.UserId,
                 WorkAreaId = adjustment.WorkAreaId,
-                CostCenterId = adjustment.CostCenterId
+                CostCenterId = adjustment.CostCenterId,
+                InventoryAdjustmentRequestId = adjustment.Id
             };
 
             await _unitOfWork.Kardex.RegisterKardexMovement(kardex);
 
             // Si es Daño/Deterioro/Obsolescencia o Manejo/Despacho con Deducible Colaborador y Gerencia autoriza el cobro vía deducción a nómina
+            // Deshabilitado temporalmente: impedir la ejecución de cobros a colaborador hasta habilitar el flujo.
             Guid? createdDeductionId = null;
             var isCollaboratorChargeable =
                 adjustment.Reason is InventoryAdjustmentReason.Damage or InventoryAdjustmentReason.HandlingDispatch &&
                 adjustment.DeductibleType == InventoryAdjustmentDeductibleType.Collaborator;
-            var applyDeduction = isCollaboratorChargeable &&
-                                 (request.ApplyPayrollDeduction ?? adjustment.ApplyPayrollDeduction);
 
-            adjustment.ApplyPayrollDeduction = applyDeduction;
+            if (isCollaboratorChargeable && request.ApplyPayrollDeduction == true)
+            {
+                return _errorManager.ThrowBadRequest<ReviewInventoryAdjustmentRequestResponse>(
+                    "El cobro vía deducción a nómina para colaborador se encuentra deshabilitado temporalmente.",
+                    "ERP:COLLABORATOR_DEDUCTIBLE_DISABLED");
+            }
+
+            var applyDeduction = false;
+            adjustment.ApplyPayrollDeduction = false;
 
             if (applyDeduction && adjustment.Collaborator is not null)
             {
@@ -274,6 +281,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Ha
                         ordinaryPayroll.TotalDeducctions = ordinaryPayroll.TotalLegalDeductions + totalAdditionalDeductions;
                         ordinaryPayroll.TotalToPay = ordinaryPayroll.TotalIncome - ordinaryPayroll.TotalLegalDeductions - totalAdditionalDeductions + ordinaryPayroll.TotalTravelExpenses;
                         ordinaryPayroll.DeductionsAdditionalData = JsonSerializer.Serialize(deductionsData);
+
+                        await _unitOfWork.OrdinaryPayrolls.UpdateAsync(ordinaryPayroll);
 
                         await _unitOfWork.DeductionPaymentHistories.RegisterDeductionPaymentHistory(new DeductionPaymentHistory
                         {

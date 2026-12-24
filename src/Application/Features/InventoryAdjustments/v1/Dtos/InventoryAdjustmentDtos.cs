@@ -12,8 +12,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Dt
     {
         public Guid InventoryAdjustmentRequestId { get; set; }
         public InventoryAdjustmentStatus Status { get; set; }
-        public Guid? InventoryEntryId { get; set; }
-        public Guid? InventoryOutputId { get; set; }
         public Guid? KardexId { get; set; }
         public Guid? DeductionId { get; set; }
     }
@@ -70,10 +68,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryAdjustments.v1.Dt
         public DateTime? ReviewedAt { get; set; }
         public string? ReviewComments { get; set; }
 
-        public Guid? InventoryEntryId { get; set; }
-        public string? InventoryEntryCode { get; set; }
-        public Guid? InventoryOutputId { get; set; }
-        public string? InventoryOutputCode { get; set; }
         public Guid? KardexId { get; set; }
     }
 }

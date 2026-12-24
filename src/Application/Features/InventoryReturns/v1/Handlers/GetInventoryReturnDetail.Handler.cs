@@ -37,9 +37,7 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
             .Include(r => r.Items)
                 .ThenInclude(i => i.ProductStock)
                     .ThenInclude(ps => ps.Product)
-            .Include(r => r.Items)
-                .ThenInclude(i => i.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure)
+                        .ThenInclude(p => p.UnitMeasure)
             .Where(r =>
                 r.Id == request.InventoryReturnId &&
                 r.DeletedAt == null &&
@@ -122,9 +120,9 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
                     ProductId = i.ProductStock.ProductId,
                     ProductCode = i.ProductStock.Product.Code ?? string.Empty,
                     ProductName = i.ProductStock.Product.ProductName ?? string.Empty,
-                    UnitMeasureId = i.ProductStock.UnitMeasureId,
-                    UnitMeasureName = i.ProductStock.UnitMeasure?.Name ?? string.Empty,
-                    UnitMeasureSymbol = i.ProductStock.UnitMeasure?.Symbol ?? string.Empty,
+                    UnitMeasureId = i.ProductStock.Product.UnitMeasureId,
+                    UnitMeasureName = i.ProductStock.Product.UnitMeasure?.Name ?? string.Empty,
+                    UnitMeasureSymbol = i.ProductStock.Product.UnitMeasure?.Symbol ?? string.Empty,
                     DispatchedQuantity = i.DispatchedQuantity,
                     ReturnedQuantity = i.ReturnedQuantity,
                     UnitCost = i.UnitCost,

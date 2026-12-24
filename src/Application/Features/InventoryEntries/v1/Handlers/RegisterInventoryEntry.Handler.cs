@@ -87,10 +87,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     .ThenInclude(ret => ret!.Items)
                         .ThenInclude(item => item.ProductStock)
                             .ThenInclude(ps => ps.Product)
-                .Include(entry => entry.InventoryReturn)
-                    .ThenInclude(ret => ret!.Items)
-                        .ThenInclude(item => item.ProductStock)
-                            .ThenInclude(ps => ps.UnitMeasure)
+                                .ThenInclude(p => p.UnitMeasure)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(order => order!.Supplier)
                 .Include(entry => entry.PurchaseOrder)
@@ -169,15 +166,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             if (inventoryEntry.EntryType == EntryType.Return)
             {
                 return await RegisterReturnInventoryEntryAsync(inventoryEntry, request, cancellationToken);
-            }
-
-            var isInventoryAdjustment = await _unitOfWork.InventoryAdjustmentRequests.Entities
-                .AsNoTracking()
-                .AnyAsync(adj => adj.InventoryEntryId == inventoryEntry.Id && adj.DeletedAt == null, cancellationToken);
-
-            if (isInventoryAdjustment)
-            {
-                return await RegisterAdjustmentInventoryEntryAsync(inventoryEntry, request, cancellationToken);
             }
 
             if (string.IsNullOrWhiteSpace(request.InvoiceNumber))
@@ -448,7 +436,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                         AvailableQuantity = weightedCost.NewQuantity,
                         WeightedAverageCost = weightedCost.NewAverageCost,
                         Status = ResolveStockStatus(weightedCost.NewQuantity, 0m),
-                        UnitMeasureId = line.Product.UnitMeasureId,
                         ProductId = line.Product.Id,
                         CostCenterId = line.CostCenter.Id
                     };
@@ -657,9 +644,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     UnitPrice = unitCost,
                     OriginalCurrency = Currency.NIO,
                     OriginalUnitPrice = Math.Round(unitCost, 2, MidpointRounding.AwayFromZero),
-                    UnitMeasureId = stock.UnitMeasureId,
-                    UnitMeasureName = stock.UnitMeasure?.Name,
-                    UnitMeasureSymbol = stock.UnitMeasure?.Symbol,
+                    UnitMeasureId = stock.Product?.UnitMeasureId ?? Guid.Empty,
+                    UnitMeasureName = stock.Product?.UnitMeasure?.Name,
+                    UnitMeasureSymbol = stock.Product?.UnitMeasure?.Symbol,
                     CostCenterId = inventoryReturn.CostCenterId,
                     CostCenterName = inventoryReturn.CostCenter?.CostCenterName,
                     CostCenterCode = inventoryReturn.CostCenter?.CostCenterCode,
@@ -696,156 +683,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
             inventoryReturn.ResolvedAt = nowUtc;
 
             await _unitOfWork.InventoryReturns.UpdateAsync(inventoryReturn);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-            return mapper.Map<InventoryEntryDto>(inventoryEntry);
-        }
-
-        private async Task<InventoryEntryDto> RegisterAdjustmentInventoryEntryAsync(
-            InventoryEntry inventoryEntry,
-            RegisterInventoryEntryCommand request,
-            CancellationToken cancellationToken)
-        {
-            var adjustment = await _unitOfWork.InventoryAdjustmentRequests.Entities
-                .Include(adj => adj.CostCenter)
-                .Include(adj => adj.ProductStock)
-                    .ThenInclude(ps => ps.Product)
-                .Include(adj => adj.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure)
-                .Where(adj => adj.InventoryEntryId == inventoryEntry.Id && adj.DeletedAt == null)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (adjustment is null)
-            {
-                return _errorManager.ThrowBadRequest<InventoryEntryDto>(
-                    "La entrada por ajuste no tiene una solicitud de ajuste de inventario asociada.",
-                    "ERP:INVENTORY_ADJUSTMENT_NOT_FOUND");
-            }
-
-            var stock = adjustment.ProductStock;
-            if (stock is null)
-            {
-                return _errorManager.ThrowBadRequest<InventoryEntryDto>(
-                    "El stock asociado al ajuste de inventario no fue encontrado.",
-                    "ERP:PRODUCT_STOCK_NOT_FOUND");
-            }
-
-            var evidenceImages = new List<EntryEvidenceImage>(request.EvidenceImagesBase64.Count);
-            foreach (var image in request.EvidenceImagesBase64.Where(img => !string.IsNullOrWhiteSpace(img)))
-            {
-                var imageUrl = await s3StorageService.UploadImageAsync(
-                    "Warehouse",
-                    "InventoryEntries",
-                    image,
-                    cancellationToken);
-
-                evidenceImages.Add(new EntryEvidenceImage
-                {
-                    ImageId = Guid.NewGuid(),
-                    ImageUrl = imageUrl
-                });
-            }
-
-            var localNow = NicaraguaTime.Now();
-            var previousUnits = Math.Round(stock.AvailableQuantity, 3, MidpointRounding.AwayFromZero);
-            var adjustmentQty = Math.Round(adjustment.AdjustmentQuantity, 3, MidpointRounding.AwayFromZero);
-
-            var latestKardex = await _unitOfWork.Kardex.Entities
-                .AsNoTracking()
-                .Where(k =>
-                    k.DeletedAt == null &&
-                    k.ProductId == stock.ProductId &&
-                    k.CostCenterId == adjustment.CostCenterId)
-                .OrderByDescending(k => k.CreatedAt)
-                .ThenByDescending(k => k.TransactionDate)
-                .ThenByDescending(k => k.TransactionTime)
-                .Select(k => new { k.AverageCost, k.UnitCost })
-                .FirstOrDefaultAsync(cancellationToken);
-
-            var resolvedCost = latestKardex is { AverageCost: > 0m }
-                ? latestKardex.AverageCost
-                : latestKardex is { UnitCost: > 0m }
-                    ? latestKardex.UnitCost
-                    : (stock.WeightedAverageCost > 0m ? stock.WeightedAverageCost : adjustment.UnitCost);
-
-            var unitCost = Math.Round(resolvedCost, 2, MidpointRounding.AwayFromZero);
-            var newTotalUnits = Math.Round(previousUnits + adjustmentQty, 3, MidpointRounding.AwayFromZero);
-            var inputTotal = Math.Round(adjustmentQty * unitCost, 2, MidpointRounding.AwayFromZero);
-            var kardexTotal = Math.Round(newTotalUnits * unitCost, 2, MidpointRounding.AwayFromZero);
-
-            var kardexType = stock.Product?.ProductUsageType == ProductUsageType.Administrative
-                ? KardexType.Administrative
-                : KardexType.Operational;
-
-            var kardex = new Kardex
-            {
-                Id = Guid.NewGuid(),
-                KardexType = kardexType,
-                ReferenceType = ReferenceType.None,
-                MovementType = KardexMovementType.AdjustmentEntry,
-                Units = adjustmentQty,
-                UnitCost = unitCost,
-                TotalInput = inputTotal,
-                TotalOutput = 0m,
-                TotalUnits = newTotalUnits,
-                AverageCost = unitCost,
-                TotalKardex = kardexTotal,
-                TransactionDate = DateOnly.FromDateTime(localNow),
-                TransactionTime = TimeOnly.FromDateTime(localNow),
-                ProductId = stock.ProductId,
-                MovementByUserId = request.UserId,
-                WorkAreaId = adjustment.WorkAreaId,
-                CostCenterId = adjustment.CostCenterId,
-                InventoryEntryId = inventoryEntry.Id
-            };
-
-            await _unitOfWork.Kardex.RegisterKardexMovement(kardex);
-
-            stock.AvailableQuantity = newTotalUnits;
-            stock.WeightedAverageCost = unitCost;
-            stock.Status = ResolveStockStatus(newTotalUnits, stock.MinimumStock);
-            await _unitOfWork.ProductStocks.UpdateAsync(stock);
-
-            var additionalData = DeserializeAdditionalData(inventoryEntry.AdditionalData);
-            additionalData.ProcessedByUserId ??= adjustment.RequestedByUserId;
-            if (evidenceImages.Count > 0)
-            {
-                additionalData.EvidenceImages.AddRange(evidenceImages);
-            }
-            additionalData.Items =
-            [
-                new PurchaseOrderEntryAdditionalItem
-                {
-                    ProductId = stock.ProductId,
-                    ProductName = stock.Product?.ProductName,
-                    ProductCode = stock.Product?.Code,
-                    Quantity = adjustmentQty,
-                    UnitPrice = unitCost,
-                    OriginalCurrency = Currency.NIO,
-                    OriginalUnitPrice = unitCost,
-                    UnitMeasureId = stock.UnitMeasureId,
-                    UnitMeasureName = stock.UnitMeasure?.Name,
-                    UnitMeasureSymbol = stock.UnitMeasure?.Symbol,
-                    CostCenterId = adjustment.CostCenterId,
-                    CostCenterName = adjustment.CostCenter?.CostCenterName,
-                    CostCenterCode = adjustment.CostCenter?.CostCenterCode,
-                    CostCenterDescription = adjustment.CostCenter?.Description,
-                    CostCenterCoilCode = adjustment.CostCenter?.CoilCode
-                }
-            ];
-
-            inventoryEntry.Observations = string.IsNullOrWhiteSpace(request.Observations)
-                ? inventoryEntry.Observations
-                : request.Observations.Trim();
-            inventoryEntry.InvoiceNumber = string.IsNullOrWhiteSpace(request.InvoiceNumber)
-                ? null
-                : request.InvoiceNumber.Trim();
-            inventoryEntry.InvoiceDate = request.InvoiceDate;
-            inventoryEntry.AdditionalData = JsonSerializer.Serialize(additionalData, JsonManager.SnakeCaseOptions);
-            inventoryEntry.EntryStatus = EntryStatus.ApprovedEntry;
-
-            adjustment.KardexId = kardex.Id;
-
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return mapper.Map<InventoryEntryDto>(inventoryEntry);

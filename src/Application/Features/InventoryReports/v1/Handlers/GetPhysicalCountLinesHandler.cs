@@ -52,8 +52,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
                 .Where(l => l.PhysicalCountId == request.PhysicalCountId)
                 .Include(l => l.ProductStock)
                     .ThenInclude(ps => ps.Product)
-                .Include(l => l.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure);
+                        .ThenInclude(p => p.UnitMeasure);
 
             var totalRecords = await query.CountAsync(ct);
 

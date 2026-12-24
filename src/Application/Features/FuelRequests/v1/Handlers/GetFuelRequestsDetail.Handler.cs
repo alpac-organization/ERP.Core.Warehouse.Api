@@ -37,9 +37,7 @@ public class GetFuelRequestsDetailHandler(IUnitOfWork unitOfWork, IErrorManager 
             .Include(fr => fr.Items)
                 .ThenInclude(i => i.ProductStock)
                     .ThenInclude(ps => ps.Product)
-            .Include(fr => fr.Items)
-                .ThenInclude(i => i.ProductStock)
-                    .ThenInclude(ps => ps.UnitMeasure)
+                        .ThenInclude(p => p.UnitMeasure)
             .Where(fr => fr.Id == request.FuelRequestId && fr.DeletedAt == null)
             .FirstOrDefaultAsync(ct);
 
