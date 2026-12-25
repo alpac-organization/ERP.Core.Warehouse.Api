@@ -26,9 +26,10 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                     && src.PurchaseOrderItems
                         .Where(item => item.DeletedAt == null)
                         .All(item =>
-                            item.Product != null
-                            && item.Product.DeletedAt == null
-                            && item.Product.ProductUsageType == ProductUsageType.Operational)))
+                            item.PurchaseRequestItem != null
+                            && item.PurchaseRequestItem.Product != null
+                            && item.PurchaseRequestItem.Product.DeletedAt == null
+                            && item.PurchaseRequestItem.Product.ProductUsageType == ProductUsageType.Operational)))
                 .ForMember(dest => dest.SentByUserInformation, opt => opt.MapFrom(src => new UserInformation
                 {
                     UserId = src.SentByUser.Id,
@@ -76,9 +77,10 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                     && src.PurchaseOrderItems
                         .Where(item => item.DeletedAt == null)
                         .All(item =>
-                            item.Product != null
-                            && item.Product.DeletedAt == null
-                            && item.Product.ProductUsageType == ProductUsageType.Operational)))
+                            item.PurchaseRequestItem != null
+                            && item.PurchaseRequestItem.Product != null
+                            && item.PurchaseRequestItem.Product.DeletedAt == null
+                            && item.PurchaseRequestItem.Product.ProductUsageType == ProductUsageType.Operational)))
                 .ForPath(dest => dest.SentByUserInformation, opt => opt.MapFrom(src => src.SentByUser))
                 .ForPath(dest => dest.ReviewerUserInformation, opt => opt.MapFrom(src => src.ReviewedByUser))
                 .ForMember(dest => dest.RequestedByUserInformation, opt => opt.MapFrom(src => src.PurchaseRequest != null ? src.PurchaseRequest.RegistrationUser : null))

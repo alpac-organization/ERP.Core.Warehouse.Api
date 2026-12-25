@@ -74,7 +74,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         .AsSplitQuery()
                         .Include(order => order.Supplier)
                         .Include(order => order.PurchaseOrderItems.Where(item => item.DeletedAt == null))
-                            .ThenInclude(item => item.Product)
+                            .ThenInclude(item => item.PurchaseRequestItem)
+                                .ThenInclude(pri => pri.Product)
                         .Include(order => order.PurchaseRequest)
                             .ThenInclude(pr => pr.Branch)
                         .Include(order => order.PurchaseRequest)
@@ -116,8 +117,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
 
                     if (activeOrderItems.Count == 0 ||
                         activeOrderItems.Any(item =>
-                            item.Product is null ||
-                            item.Product.DeletedAt != null))
+                            item.PurchaseRequestItem?.Product is null ||
+                            item.PurchaseRequestItem.Product.DeletedAt != null))
                     {
                         throw new ConfirmPurchaseOrderValidationException(
                             "ERP:INVALID_PURCHASE_ORDER_ITEMS",
@@ -140,7 +141,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         {
                             throw new ConfirmPurchaseOrderValidationException(
                                 "ERP:INVALID_PROCESSED_QUANTITY",
-                                $"La cantidad a procesar para {orderItem.Product?.ProductName ?? "el producto"} debe estar entre 0 y {orderItem.Quantity:0.##}.");
+                                $"La cantidad a procesar para {orderItem.PurchaseRequestItem?.Product?.ProductName ?? "el producto"} debe estar entre 0 y {orderItem.Quantity:0.##}.");
                         }
 
                         totalProcessedQuantity += qty;
@@ -171,11 +172,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                             processedOrderItems.Add(orderItem);
                         }
 
-                        PurchaseRequestItem? requestItem = null;
-                        if (orderItem.PurchaseRequestItemId.HasValue)
-                        {
-                            requestItemsById.TryGetValue(orderItem.PurchaseRequestItemId.Value, out requestItem);
-                        }
+                        requestItemsById.TryGetValue(orderItem.PurchaseRequestItemId, out var requestItem);
 
                         var acceptedQuotation = requestItem?.Quotations
                             .FirstOrDefault(q =>
@@ -223,7 +220,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                                 if (acceptedQuotation is not null)
                                 {
                                     var subtotal = Math.Round(processedQty * acceptedQuotation.PriceUnit, 2, MidpointRounding.AwayFromZero);
-                                    var isTaxExempt = orderItem.Product?.IsTaxExempt ?? false;
+                                    var isTaxExempt = orderItem.PurchaseRequestItem?.Product?.IsTaxExempt ?? false;
                                     var constitutionType = acceptedQuotation.Supplier?.ConstitutionType
                                         ?? purchaseOrder.Supplier?.ConstitutionType;
                                     var iva = Math.Round(
@@ -243,9 +240,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         && parentRequest.Destination == DestinationRequest.Operational
                         && processedOrderItems.Count > 0 &&
                         processedOrderItems.All(item =>
-                            item.Product is not null &&
-                            item.Product.DeletedAt == null &&
-                            item.Product.ProductUsageType == ProductUsageType.Operational);
+                            item.PurchaseRequestItem?.Product is not null &&
+                            item.PurchaseRequestItem.Product.DeletedAt == null &&
+                            item.PurchaseRequestItem.Product.ProductUsageType == ProductUsageType.Operational);
 
                     Guid? inventoryEntryId = null;
                     string? inventoryEntryCode = null;
@@ -334,7 +331,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                             {
                                 Id = Guid.NewGuid(),
                                 PurchaseRequestId = subRequest.Id,
-                                ProductId = orderItem.ProductId,
+                                ProductId = orderItem.PurchaseRequestItem?.ProductId ?? origRequestItem?.ProductId ?? Guid.Empty,
                                 Quantity = remainingQty,
                                 QuantityUnit = null,
                                 HasQuotation = false,

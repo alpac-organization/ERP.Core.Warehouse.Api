@@ -45,16 +45,19 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     .ThenInclude(purchaseOrder => purchaseOrder!.ReviewedByUser)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseOrderItems)
-                        .ThenInclude(orderItem => orderItem.Product)
-                            .ThenInclude(product => product.CostCenter)
+                        .ThenInclude(orderItem => orderItem.PurchaseRequestItem)
+                            .ThenInclude(pri => pri.Product)
+                                .ThenInclude(product => product.CostCenter)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseOrderItems)
-                        .ThenInclude(orderItem => orderItem.Product)
-                            .ThenInclude(product => product.UnitMeasure)
+                        .ThenInclude(orderItem => orderItem.PurchaseRequestItem)
+                            .ThenInclude(pri => pri.Product)
+                                .ThenInclude(product => product.UnitMeasure)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseOrderItems)
-                        .ThenInclude(orderItem => orderItem.Product)
-                            .ThenInclude(product => product.Category)
+                        .ThenInclude(orderItem => orderItem.PurchaseRequestItem)
+                            .ThenInclude(pri => pri.Product)
+                                .ThenInclude(product => product.Category)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(purchaseOrder => purchaseOrder!.PurchaseRequest)
                         .ThenInclude(purchaseRequest => purchaseRequest.WorkArea)
@@ -247,7 +250,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                     .Where(item =>
                         !item.PurchaseOrderItemId.HasValue ||
                         !orderItemsById.TryGetValue(item.PurchaseOrderItemId.Value, out var existingOrderItem) ||
-                        existingOrderItem.Product?.Category is null)
+                        existingOrderItem.PurchaseRequestItem?.Product?.Category is null)
                     .Select(item => item.ProductId)
                     .Distinct()];
 
@@ -271,7 +274,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                         var costCenterInfo = ResolveAdditionalItemCostCenter(
                             item,
                             extraCostCenters,
-                            orderItem?.Product?.CostCenter,
+                            orderItem?.PurchaseRequestItem?.Product?.CostCenter,
                             purchaseRequest?.CostCenter);
 
                         extraCategoryNamesByProductId.TryGetValue(item.ProductId, out var fallbackCategoryName);
@@ -290,7 +293,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
 
                 if (inventoryEntry.EntryStatus == EntryStatus.ApprovedEntry)
                 {
-                    List<Guid> productIds = [.. orderItemsById.Values.Select(i => i.ProductId).Distinct()];
+                    List<Guid> productIds = [.. orderItemsById.Values
+                        .Select(i => i.PurchaseRequestItem?.ProductId ?? Guid.Empty)
+                        .Where(id => id != Guid.Empty)
+                        .Distinct()];
                     var kardexMovements = await _unitOfWork.Kardex.Entities
                         .AsNoTracking()
                         .Include(k => k.CostCenter)
@@ -319,15 +325,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                 detail.Items = [.. orderItemsById.Values
                     .Select(orderItem =>
                     {
-                        Quotation? quotation = null;
-                        if (orderItem.PurchaseRequestItemId.HasValue)
-                        {
-                            acceptedQuotations.TryGetValue(orderItem.PurchaseRequestItemId.Value, out quotation);
-                        }
+                        acceptedQuotations.TryGetValue(orderItem.PurchaseRequestItemId, out var quotation);
 
-                        kardexCostCenterByProductId.TryGetValue(orderItem.ProductId, out var kardexCostCenter);
+                        var productId = orderItem.PurchaseRequestItem?.ProductId ?? Guid.Empty;
+                        kardexCostCenterByProductId.TryGetValue(productId, out var kardexCostCenter);
                         var resolvedCostCenter = kardexCostCenter
-                            ?? orderItem.Product?.CostCenter
+                            ?? orderItem.PurchaseRequestItem?.Product?.CostCenter
                             ?? purchaseRequest?.CostCenter;
                         var costCenterInfo = MapCostCenter(resolvedCostCenter);
 

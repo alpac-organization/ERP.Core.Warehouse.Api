@@ -116,6 +116,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             foreach (var item in purchaseRequest.PurchaseRequestItems)
             {
                 item.HasQuotation = false;
+                item.QuotationStatus = ItemQuotationStatus.Pending;
 
                 foreach (var quote in item.Quotations)
                 {

@@ -8,7 +8,7 @@ namespace ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Services
 {
     public class SupplierProductLinkService : ISupplierProductLinkService
     {
-        public SupplierProduct CreateLink(Guid productId, Guid supplierId, Guid unitMeasureId, decimal unitPrice, Currency currency)
+        public SupplierProduct CreateLink(Guid productId, Guid supplierId, decimal unitPrice, Currency currency)
         {
             return new SupplierProduct
             {
@@ -16,7 +16,6 @@ namespace ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Services
                 IsActive = true,
                 ProductId = productId,
                 SupplierId = supplierId,
-                UnitMeasureId = unitMeasureId,
                 UnitPrice = unitPrice,
                 Currency = currency,
                 LastPriceUpdate = DateTime.UtcNow

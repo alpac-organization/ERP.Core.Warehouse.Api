@@ -11,6 +11,7 @@ using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
 using ERP.Core.Warehouse.Api.Domain.Entities.Bases;
 using ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Interfaces;
+using ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Services;
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Dtos;
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Queries;
 
@@ -35,6 +36,8 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             var purchaseRequestsQuery = _unitOfWork.PurchaseRequests.Entities
                 .Where(purs => purs.IsActive && purs.DeletedAt == null) 
                 .Include(purs => purs.Branch)
+                .Include(purs => purs.WorkArea)
+                .Include(purs => purs.RegistrationUser)
                 .Include(purs=> purs.AnnulledByUser)
                 .Where(purs => purs.Branch.CompanyId == request.CompanyId)
                 .AsNoTracking();
@@ -60,6 +63,57 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 .ToListAsync(cancellationToken);
 
             var purchaseRequestsMapped = _mapper.Map<List<PurchaseRequestDto>>(purchaseRequests);
+
+            if (purchaseRequestsMapped.Count > 0)
+            {
+                var requestIds = purchaseRequestsMapped.Select(pr => pr.PurchaseRequestId).ToList();
+
+                var itemSummaries = await _unitOfWork.PurchaseRequestItems.Entities
+                    .AsNoTracking()
+                    .Where(item => item.DeletedAt == null && requestIds.Contains(item.PurchaseRequestId))
+                    .Select(item => new
+                    {
+                        item.PurchaseRequestId,
+                        DistinctActiveSuppliers = item.Quotations
+                            .Where(q => q.IsActive && q.DeletedAt == null)
+                            .Select(q => q.SupplierId)
+                            .Distinct()
+                            .Count(),
+                        HasAcceptedQuotation = item.Quotations
+                            .Any(q => q.IsActive && q.DeletedAt == null && q.IsAcceptedForPurchase)
+                    })
+                    .ToListAsync(cancellationToken);
+
+                var summaryByRequest = itemSummaries
+                    .GroupBy(x => x.PurchaseRequestId)
+                    .ToDictionary(g => g.Key, g => g.ToList());
+
+                foreach (var dto in purchaseRequestsMapped)
+                {
+                    var minSuppliers = QuotationSupplierRules.GetMinRequiredSuppliers(dto.RequestType, dto.PriorityLevel);
+                    dto.MinRequiredSuppliers = minSuppliers;
+
+                    if (!summaryByRequest.TryGetValue(dto.PurchaseRequestId, out var items) || items.Count == 0)
+                    {
+                        dto.TotalItemsCount = 0;
+                        dto.QuotedItemsCount = 0;
+                        dto.AcceptedItemsCount = 0;
+                        dto.QuotationProgressStatus = "Pending";
+                        continue;
+                    }
+
+                    dto.TotalItemsCount = items.Count;
+                    dto.QuotedItemsCount = items.Count(i => i.DistinctActiveSuppliers >= minSuppliers);
+                    dto.AcceptedItemsCount = items.Count(i => i.HasAcceptedQuotation);
+
+                    var anyQuotationStarted = items.Any(i => i.DistinctActiveSuppliers > 0);
+                    dto.QuotationProgressStatus = dto.QuotedItemsCount >= dto.TotalItemsCount
+                        ? "Completed"
+                        : anyQuotationStarted
+                            ? "InProgress"
+                            : "Pending";
+                }
+            }
 
             return new PagedResponse<PurchaseRequestDto>(
                 purchaseRequestsMapped,

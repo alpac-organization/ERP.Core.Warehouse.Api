@@ -5,6 +5,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Dtos
     public class PurchaseRequestItemDto
     {
         public bool HasQuotation { get; set; }
+        public ItemQuotationStatus QuotationStatus { get; set; }
         public Guid PurchaseRequestItemId { get; set; }
 
         public decimal Quantity { get; set; }
