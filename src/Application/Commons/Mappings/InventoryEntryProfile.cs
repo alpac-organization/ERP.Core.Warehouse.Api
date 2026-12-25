@@ -83,9 +83,9 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 PurchaseRequestItemId = item.PurchaseRequestItemId,
                 QuotationId = item.QuotationId,
                 ProductId = item.ProductId,
-                ProductName = item.ProductName ?? orderItem?.Product?.ProductName,
-                ProductCode = item.ProductCode ?? orderItem?.Product?.Code,
-                CategoryName = orderItem?.Product?.Category?.Name ?? fallbackCategoryName,
+                ProductName = item.ProductName ?? orderItem?.PurchaseRequestItem?.Product?.ProductName,
+                ProductCode = item.ProductCode ?? orderItem?.PurchaseRequestItem?.Product?.Code,
+                CategoryName = orderItem?.PurchaseRequestItem?.Product?.Category?.Name ?? fallbackCategoryName,
                 Quantity = item.Quantity,
                 UnitPrice = item.UnitPrice,
                 Currency = item.OriginalCurrency ?? Currency.NIO,
@@ -93,9 +93,9 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 ExchangeRateApplied = item.ExchangeRateApplied,
                 UnitMeasureId = item.UnitMeasureId != Guid.Empty
                     ? item.UnitMeasureId
-                    : (orderItem?.Product?.UnitMeasureId ?? Guid.Empty),
-                UnitMeasureName = item.UnitMeasureName ?? orderItem?.Product?.UnitMeasure?.Name,
-                UnitMeasureSymbol = item.UnitMeasureSymbol ?? orderItem?.Product?.UnitMeasure?.Symbol,
+                    : (orderItem?.PurchaseRequestItem?.Product?.UnitMeasureId ?? Guid.Empty),
+                UnitMeasureName = item.UnitMeasureName ?? orderItem?.PurchaseRequestItem?.Product?.UnitMeasure?.Name,
+                UnitMeasureSymbol = item.UnitMeasureSymbol ?? orderItem?.PurchaseRequestItem?.Product?.UnitMeasure?.Symbol,
                 SupplierId = item.SupplierId ?? fallbackSupplierId,
                 SupplierName = item.SupplierName ?? fallbackSupplierName,
                 CostCenterInformation = costCenterInfo,
@@ -111,22 +111,24 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
         {
             var itemCurrency = quotation?.SupplierProduct?.Currency ?? Currency.NIO;
 
+            var product = orderItem.PurchaseRequestItem?.Product;
+
             return new InventoryEntryItemDetailDto
             {
                 PurchaseOrderItemId = orderItem.Id,
                 PurchaseRequestItemId = orderItem.PurchaseRequestItemId,
                 QuotationId = quotation?.Id,
-                ProductId = orderItem.ProductId,
-                ProductName = orderItem.Product?.ProductName,
-                ProductCode = orderItem.Product?.Code,
-                CategoryName = orderItem.Product?.Category?.Name,
+                ProductId = product?.Id ?? Guid.Empty,
+                ProductName = product?.ProductName,
+                ProductCode = product?.Code,
+                CategoryName = product?.Category?.Name,
                 Quantity = orderItem.Quantity,
                 UnitPrice = orderItem.UnitPrice,
                 Currency = itemCurrency,
                 OriginalUnitPrice = orderItem.UnitPrice,
-                UnitMeasureId = orderItem.Product?.UnitMeasureId ?? Guid.Empty,
-                UnitMeasureName = orderItem.Product?.UnitMeasure?.Name,
-                UnitMeasureSymbol = orderItem.Product?.UnitMeasure?.Symbol,
+                UnitMeasureId = product?.UnitMeasureId ?? Guid.Empty,
+                UnitMeasureName = product?.UnitMeasure?.Name,
+                UnitMeasureSymbol = product?.UnitMeasure?.Symbol,
                 SupplierId = quotation?.SupplierId ?? fallbackSupplierId,
                 SupplierName = quotation?.Supplier?.SuppliersLegalName
                     ?? quotation?.Supplier?.CommercialName

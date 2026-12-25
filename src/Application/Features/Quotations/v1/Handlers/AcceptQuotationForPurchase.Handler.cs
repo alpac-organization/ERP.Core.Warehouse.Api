@@ -124,6 +124,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Quotations.v1.Handlers
                 await _unitOfWork.Quotations.UpdateAsync(itemQuotation);
             }
 
+            quotation.PurchaseRequestItem.QuotationStatus = ItemQuotationStatus.Selected;
+            await _unitOfWork.PurchaseRequestItems.UpdateAsync(quotation.PurchaseRequestItem);
+
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;

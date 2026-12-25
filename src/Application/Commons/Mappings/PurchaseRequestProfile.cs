@@ -24,6 +24,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
             CreateMap<PurchaseRequest, PurchaseRequestDto>()
                 .ForMember(dest => dest.PurchaseRequestId,opt => opt.MapFrom(src => src.Id))
                 .ForMember(dest => dest.AnnulmentReason, opt => opt.MapFrom(src => src.AnnulmentComments))
+                .ForMember(dest => dest.WorkAreaName, opt => opt.MapFrom(src => src.WorkArea != null ? src.WorkArea.WorkAreaName : null))
+                .ForMember(dest => dest.BranchName, opt => opt.MapFrom(src => src.Branch != null ? src.Branch.BranchName : null))
                 .ForPath(dest => dest.CreatorUserInformation, opt => opt.MapFrom(src => src.RegistrationUser))
                 .ForPath(dest => dest.AnnulledByUserInformation, opt => opt.MapFrom(src => src.AnnulledByUser));
                 

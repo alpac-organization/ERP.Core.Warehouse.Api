@@ -6,7 +6,7 @@ namespace ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Interfaces
     public interface ISupplierProductLinkService
     {
         // arma el vínculo nuevo entre supplier-product cuando la cotización no encuentra un vinculo.
-        SupplierProduct CreateLink(Guid productId, Guid supplierId, Guid unitMeasureId, decimal unitPrice, Currency currency);
+        SupplierProduct CreateLink(Guid productId, Guid supplierId, decimal unitPrice, Currency currency);
 
         // Devuelve el vínculo activo de ese producto dentro de los vínculos ya cargados del supplier.
         SupplierProduct? FindActiveLink(Supplier supplier, Guid productId);

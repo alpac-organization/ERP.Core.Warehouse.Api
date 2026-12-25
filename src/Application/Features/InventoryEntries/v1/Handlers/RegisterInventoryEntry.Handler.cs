@@ -103,18 +103,21 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                                 .ThenInclude(quotation => quotation.SupplierProduct)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(order => order!.PurchaseOrderItems)
-                        .ThenInclude(item => item.Product)
-                            .ThenInclude(product => product.CostCenter)
+                        .ThenInclude(item => item.PurchaseRequestItem)
+                            .ThenInclude(pri => pri.Product)
+                                .ThenInclude(product => product.CostCenter)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(order => order!.PurchaseOrderItems)
-                        .ThenInclude(item => item.Product)
-                            .ThenInclude(product => product.UnitMeasure)
+                        .ThenInclude(item => item.PurchaseRequestItem)
+                            .ThenInclude(pri => pri.Product)
+                                .ThenInclude(product => product.UnitMeasure)
                 .Include(entry => entry.PurchaseOrder)
                     .ThenInclude(order => order!.PurchaseOrderItems)
-                        .ThenInclude(item => item.Product)
-                            .ThenInclude(product => product.SupplierProducts.Where(sp =>
-                                sp.IsActive &&
-                                sp.DeletedAt == null))
+                        .ThenInclude(item => item.PurchaseRequestItem)
+                            .ThenInclude(pri => pri.Product)
+                                .ThenInclude(product => product.SupplierProducts.Where(sp =>
+                                    sp.IsActive &&
+                                    sp.DeletedAt == null))
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(entry => entry.Id == request.InventoryEntryId && entry.DeletedAt == null, cancellationToken);
 
@@ -221,7 +224,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
 
             foreach (var orderItem in activeOrderItems)
             {
-                var product = orderItem.Product;
+                var product = orderItem.PurchaseRequestItem?.Product;
 
                 if (product is null || product.DeletedAt != null)
                 {
@@ -244,11 +247,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryEntries.v1.Handle
                         "ERP:INVALID_ITEM_QUANTITY");
                 }
 
-                Quotation? acceptedQuote = null;
-                if (orderItem.PurchaseRequestItemId.HasValue)
-                {
-                    acceptedQuotationsByRequestItemId.TryGetValue(orderItem.PurchaseRequestItemId.Value, out acceptedQuote);
-                }
+                acceptedQuotationsByRequestItemId.TryGetValue(orderItem.PurchaseRequestItemId, out var acceptedQuote);
 
                 var originalUnitCost = orderItem.UnitPrice;
                 if (originalUnitCost <= 0 && acceptedQuote is not null)

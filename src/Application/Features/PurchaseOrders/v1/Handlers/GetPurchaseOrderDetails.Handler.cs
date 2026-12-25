@@ -53,11 +53,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     .ThenInclude(profile => profile.WorkArea)
                 
                 .Include(order => order.PurchaseOrderItems)
-                    .ThenInclude(item => item.Product)
-                        .ThenInclude(item => item.CostCenter)
+                    .ThenInclude(item => item.PurchaseRequestItem)
+                        .ThenInclude(pri => pri.Product)
+                            .ThenInclude(product => product.CostCenter)
                 .Include(order => order.PurchaseOrderItems)
-                    .ThenInclude(item => item.Product)
-                        .ThenInclude(item => item.UnitMeasure)
+                    .ThenInclude(item => item.PurchaseRequestItem)
+                        .ThenInclude(pri => pri.Product)
+                            .ThenInclude(product => product.UnitMeasure)
 
                 .Include(order => order.PurchaseRequest)
                     .ThenInclude(pr => pr.RegistrationUser)
@@ -167,19 +169,23 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
 
             return purchaseOrder.PurchaseOrderItems
                 .Where(orderItem => orderItem.DeletedAt == null)
-                .Select(orderItem => new PurchaseOrderDetailItemDto
+                .Select(orderItem =>
                 {
-                    PurchaseOrderItemId = orderItem.Id,
-                    PurchaseRequestItemId = orderItem.PurchaseRequestItemId,
-                    ProductId = orderItem.ProductId,
-                    ProductName = orderItem.Product?.ProductName,
-                    ProductCode = orderItem.Product?.Code,
-                    UnitMeasureName = orderItem.Product?.UnitMeasure?.Name,
-                    UnitMeasureSymbol = orderItem.Product?.UnitMeasure?.Symbol,
-                    CostCenterInformation = MapCostCenter(orderItem.Product?.CostCenter),
-                    Quantity = orderItem.Quantity,
-                    UnitPrice = orderItem.UnitPrice,
-                    Quotation = ResolveQuotation(orderItem, acceptedQuotations)
+                    var product = orderItem.PurchaseRequestItem?.Product;
+                    return new PurchaseOrderDetailItemDto
+                    {
+                        PurchaseOrderItemId = orderItem.Id,
+                        PurchaseRequestItemId = orderItem.PurchaseRequestItemId,
+                        ProductId = product?.Id ?? Guid.Empty,
+                        ProductName = product?.ProductName,
+                        ProductCode = product?.Code,
+                        UnitMeasureName = product?.UnitMeasure?.Name,
+                        UnitMeasureSymbol = product?.UnitMeasure?.Symbol,
+                        CostCenterInformation = MapCostCenter(product?.CostCenter),
+                        Quantity = orderItem.Quantity,
+                        UnitPrice = orderItem.UnitPrice,
+                        Quotation = ResolveQuotation(orderItem, acceptedQuotations)
+                    };
                 })
                 .ToList();
         }
@@ -205,8 +211,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
             PurchaseOrderItem orderItem,
             IReadOnlyDictionary<Guid, Quotation> acceptedQuotations)
         {
-            if (!orderItem.PurchaseRequestItemId.HasValue
-                || !acceptedQuotations.TryGetValue(orderItem.PurchaseRequestItemId.Value, out var quotation))
+            if (!acceptedQuotations.TryGetValue(orderItem.PurchaseRequestItemId, out var quotation))
             {
                 return null;
             }

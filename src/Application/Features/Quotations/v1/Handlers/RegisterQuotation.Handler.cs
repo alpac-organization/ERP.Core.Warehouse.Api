@@ -232,9 +232,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Quotations.v1.Handlers
 
                 quotationEntity.SupplierProduct = supplierProduct;
 
-                if (!item.HasQuotation)
+                if (!item.HasQuotation || item.QuotationStatus == ItemQuotationStatus.Pending)
                 {
                     item.HasQuotation = true;
+                    if (item.QuotationStatus == ItemQuotationStatus.Pending)
+                    {
+                        item.QuotationStatus = ItemQuotationStatus.Quoted;
+                    }
                     await _unitOfWork.PurchaseRequestItems.UpdateAsync(item);
                 }
 
@@ -279,20 +283,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Quotations.v1.Handlers
                     "ERP:SUPPLIER_PRODUCT_NOT_FOUND");
             }
 
-            var unitMeasureId = item.Product?.UnitMeasureId ?? Guid.Empty;
-
-            if (unitMeasureId == Guid.Empty)
-            {
-                return (
-                    null,
-                    "No se pudo determinar la unidad de medida para el vínculo proveedor–producto.",
-                    "ERP:UNIT_MEASURE_REQUIRED");
-            }
-
             var created = supplierProductLinkService.CreateLink(
                 productId: item.ProductId,
                 supplierId: supplier.Id,
-                unitMeasureId: unitMeasureId,
                 unitPrice: quotation.PriceUnit is > 0 ? quotation.PriceUnit.Value : 0m,
                 currency: quotation.Currency ?? Currency.NIO);
 

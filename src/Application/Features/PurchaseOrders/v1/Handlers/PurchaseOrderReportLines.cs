@@ -51,13 +51,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                 .Where(orderItem => orderItem.DeletedAt == null)
                 .Select(orderItem =>
                 {
-                    Quotation? quotation = null;
-                    PurchaseRequestItem? requestItem = null;
-                    if (orderItem.PurchaseRequestItemId.HasValue)
-                    {
-                        quotationsByRequestItem.TryGetValue(orderItem.PurchaseRequestItemId.Value, out quotation);
-                        requestItems.TryGetValue(orderItem.PurchaseRequestItemId.Value, out requestItem);
-                    }
+                    quotationsByRequestItem.TryGetValue(orderItem.PurchaseRequestItemId, out var quotation);
+                    requestItems.TryGetValue(orderItem.PurchaseRequestItemId, out var requestItem);
+                    var product = orderItem.PurchaseRequestItem?.Product ?? requestItem?.Product;
 
                     var quantity = orderItem.Quantity;
                     var unitPrice = orderItem.UnitPrice;
@@ -69,9 +65,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     }
 
                     var priceTotal = RoundMoney(quantity * unitPrice);
-                    var isTaxExempt = orderItem.Product?.IsTaxExempt
-                        ?? requestItem?.Product?.IsTaxExempt
-                        ?? false;
+                    var isTaxExempt = product?.IsTaxExempt ?? false;
                     var supplierConstitutionType = quotation?.Supplier?.ConstitutionType
                         ?? purchaseOrder.Supplier?.ConstitutionType;
                     var iva = RoundMoney(purchaseTaxService.CalculateIva(
@@ -84,14 +78,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     {
                         PurchaseOrderItemId = orderItem.Id,
                         PurchaseRequestItemId = orderItem.PurchaseRequestItemId,
-                        ProductId = orderItem.ProductId,
-                        ProductName = orderItem.Product?.ProductName,
-                        ProductCode = orderItem.Product?.Code,
+                        ProductId = product?.Id ?? Guid.Empty,
+                        ProductName = product?.ProductName,
+                        ProductCode = product?.Code,
                         Quantity = quantity,
-                        UnitMeasure = orderItem.Product?.UnitMeasure?.Name
-                            ?? orderItem.Product?.UnitMeasure?.Symbol
-                            ?? requestItem?.Product?.UnitMeasure?.Name
-                            ?? requestItem?.Product?.UnitMeasure?.Symbol,
+                        UnitMeasure = product?.UnitMeasure?.Name
+                            ?? product?.UnitMeasure?.Symbol,
                         UnitPrice = unitPrice,
                         PriceTotal = priceTotal,
                         Iva = iva

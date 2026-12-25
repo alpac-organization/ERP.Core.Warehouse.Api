@@ -164,7 +164,6 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                                     {
                                         Id = Guid.NewGuid(),
                                         PurchaseOrderId = purchaseOrder.Id,
-                                        ProductId = quote.ProductId,
                                         PurchaseRequestItemId = quote.PurchaseRequestItemId,
                                         Quantity = quote.Quantity,
                                         UnitPrice = quote.PriceUnit

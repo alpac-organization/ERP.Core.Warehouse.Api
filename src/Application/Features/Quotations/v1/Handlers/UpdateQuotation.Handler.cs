@@ -118,20 +118,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Quotations.v1.Handlers
                             "ERP:SUPPLIER_PRODUCT_NOT_FOUND");
                     }
 
-                    var item = quotation.PurchaseRequestItem;
-                    var unitMeasureId = item.Product?.UnitMeasureId ?? Guid.Empty;
-
-                    if (unitMeasureId == Guid.Empty)
-                    {
-                        return _errorManager.ThrowBadRequest<bool>(
-                            "No se pudo determinar la unidad de medida para el vínculo proveedor–producto.",
-                            "ERP:UNIT_MEASURE_REQUIRED");
-                    }
-
                     supplierProduct = supplierProductLinkService.CreateLink(
                         productId: productId,
                         supplierId: supplier.Id,
-                        unitMeasureId: unitMeasureId,
                         unitPrice: request.PriceUnit is > 0 ? request.PriceUnit.Value : 0m,
                         currency: request.Currency ?? Currency.NIO);
 
