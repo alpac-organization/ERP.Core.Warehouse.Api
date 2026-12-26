@@ -1,13 +1,19 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Interfaces.AWS;
 using ERP.Core.Application.Commons.Utils;
 
+using ERP.Core.Domain.Enums;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Shopping;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
+
+using ERP.Core.Notification.Domain.Entities;
+using ERP.Core.Notification.Application.Commons.Interfaces;
 
 using ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Commands;
 
@@ -15,7 +21,10 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
 {
     public class ProcessPurchaseRequestHandler(
         IUnitOfWork _unitOfWork,
-        IErrorManager _errorManager)
+        IErrorManager _errorManager,
+        ISimpleNotificationServices _simpleNotificationServices,
+        IEmailNotificationService _emailNotificationService,
+        ILogger<ProcessPurchaseRequestHandler> _logger)
         : BaseValidatorHandler<ProcessPurchaseRequestCommand, bool>(_unitOfWork, _errorManager)
     {
         private static readonly JsonSerializerOptions JsonOptions = new()
@@ -166,60 +175,162 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                     return _errorManager.ThrowBadRequest<bool>("El nuevo estado de la solicitud no es válido", "ERP:INVALID_STATUS_CHANGE");
             }
 
-            // #region Construcción del Copy de Notificación
+            var reviewerName = access.User?.Fullname ?? "Administrador";
+            var (title, description) = BuildNotificationCopy(
+                request.NewStatus,
+                purchaseRequest.Code ?? "-",
+                reviewerName,
+                purchaseRequest.RejectionComments);
 
-            // var rawCopy = GetCopy(request.NewStatus);
-            // var reviewerName = access.User?.Fullname ?? "unknow user";
-
-            // var title = rawCopy.Title;
-            // var description = rawCopy.Description?
-            //     .Replace("{{Code}}", purchaseRequest.Code)
-            //     .Replace("{{Name}}", reviewerName);
-
-            // #endregion
-
-            //Enviar notificación de confirmación 🔔
-            // await _unitOfWork.Notifications.CreateNotification(new ()
-            // {
-            //     Title        = title,
-            //     Description  = description,     
-            //     PathRedirect = "/purchasing",
-            //     UserId       = purchaseRequest.RegisteredByUserId,
-            //     AdditionalData = null,  
-            // });
-
-            // var profile = await _unitOfWork.Profiles.Entities
-            //     .Where(profile => profile.IsActive)
-            //     .Where(profile => profile.CompanyId == request.CompanyId)
-            //     .Where(profile => profile.UserId == purchaseRequest.RegisteredByUserId)
-            //     .FirstOrDefaultAsync(cancellationToken);
-
-            // if (profile is not null)
-            // {
-            //    var devices = await _unitOfWork.Devices.Entities
-            //         .Where(device => device.IsActive)
-            //         .Where(device => device.UserProfileId == profile.Id)  // ✅ Id del perfil, no del usuario
-            //         .ToListAsync(cancellationToken);
-
-            //     foreach (var device in devices)
-            //     {
-            //         //Lanzamos las push
-            //         var result = await _simpleNotificationServices.SendPushNotificationAsync(device.EndpointArn ?? "", new()
-            //         {
-            //             Title    = title,
-            //             Body     = description,
-            //             WebPushConfig = new()
-            //             {
-            //                 Badge = "",
-            //                 Icon  = ""
-            //             }
-            //         });
-            //     }            
-            // }
+            await _unitOfWork.Notifications.CreateNotification(new()
+            {
+                Title = title,
+                Description = description,
+                PathRedirect = $"/purchasing/requests/{purchaseRequest.Id}",
+                UserId = purchaseRequest.RegisteredByUserId,
+                AdditionalData = JsonSerializer.Serialize(new
+                {
+                    entity_type = "PurchaseRequest",
+                    entity_id = purchaseRequest.Id,
+                    code = purchaseRequest.Code,
+                    new_status = request.NewStatus.ToString(),
+                    company_id = request.CompanyId
+                })
+            });
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
+            await NotifyRequesterAsync(
+                purchaseRequest.RegisteredByUserId,
+                request.CompanyId,
+                purchaseRequest.Id,
+                purchaseRequest.Code ?? "-",
+                title,
+                description,
+                cancellationToken);
+
             return true;
+        }
+
+        private static (string Title, string Description) BuildNotificationCopy(
+            PurchaseRequestStatus status,
+            string code,
+            string reviewerName,
+            string? rejectionComments)
+        {
+            return status switch
+            {
+                PurchaseRequestStatus.Approved => (
+                    $"Solicitud aprobada · {code}",
+                    $"{reviewerName} aprobó tu solicitud de compra {code}."
+                ),
+                PurchaseRequestStatus.Rejected => (
+                    $"Solicitud rechazada · {code}",
+                    string.IsNullOrWhiteSpace(rejectionComments)
+                        ? $"{reviewerName} rechazó tu solicitud de compra {code}."
+                        : $"{reviewerName} rechazó tu solicitud de compra {code}. Motivo: {rejectionComments}"
+                ),
+                PurchaseRequestStatus.Canceled => (
+                    $"Solicitud anulada · {code}",
+                    $"{reviewerName} anuló tu solicitud de compra {code}."
+                ),
+                _ => (
+                    $"Actualización de solicitud · {code}",
+                    $"{reviewerName} actualizó el estado de tu solicitud de compra {code}."
+                )
+            };
+        }
+
+        private async Task NotifyRequesterAsync(
+            Guid recipientUserId,
+            Guid companyId,
+            Guid purchaseRequestId,
+            string code,
+            string title,
+            string description,
+            CancellationToken cancellationToken)
+        {
+            // 1. Push notification via AWS SNS (isolated per company profile)
+            try
+            {
+                var profile = await _unitOfWork.Profiles.Entities
+                    .AsNoTracking()
+                    .Where(p => p.IsActive && p.DeletedAt == null && p.CompanyId == companyId && p.UserId == recipientUserId)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (profile is not null)
+                {
+                    var devices = await _unitOfWork.Devices.Entities
+                        .Where(d => d.IsActive && d.UserProfileId == profile.Id && d.EndpointArn != null)
+                        .ToListAsync(cancellationToken);
+
+                    var anyTokenDisabled = false;
+                    foreach (var device in devices)
+                    {
+                        var result = await _simpleNotificationServices.SendPushNotificationAsync(
+                            device.EndpointArn!,
+                            new()
+                            {
+                                Title = title,
+                                Body = description
+                            },
+                            new Dictionary<string, string>
+                            {
+                                ["entity_type"] = "PurchaseRequest",
+                                ["entity_id"] = purchaseRequestId.ToString(),
+                                ["code"] = code,
+                                ["path"] = $"/purchasing/requests/{purchaseRequestId}"
+                            });
+
+                        if (result == PushSendResult.InvalidToken)
+                        {
+                            device.IsActive = false;
+                            await _unitOfWork.Devices.UpdateAsync(device);
+                            anyTokenDisabled = true;
+                        }
+                    }
+
+                    if (anyTokenDisabled)
+                    {
+                        await _unitOfWork.SaveChangesAsync(cancellationToken);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Push SNS falló al notificar solicitud de compra {Code} al usuario {UserId}.", code, recipientUserId);
+            }
+
+            // 2. Email notification via configured IEmailNotificationService
+            try
+            {
+                var recipientEmail = await _unitOfWork.Users.Entities
+                    .AsNoTracking()
+                    .Where(u => u.Id == recipientUserId && u.DeletedAt == null)
+                    .Select(u => u.Email)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (!string.IsNullOrWhiteSpace(recipientEmail))
+                {
+                    var message = new EmailMessage
+                    {
+                        Subject = title,
+                        Body = $"<p>{description}</p><p><b>Código:</b> {code}</p>",
+                        IsHtml = true
+                    };
+                    message.AddTo(recipientEmail);
+
+                    var sent = await _emailNotificationService.SendAsync(message, cancellationToken);
+                    if (!sent)
+                    {
+                        _logger.LogWarning("No se pudo enviar correo de solicitud de compra {Code} a {Email}.", code, recipientEmail);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Error enviando correo de solicitud de compra {Code} al usuario {UserId}.", code, recipientUserId);
+            }
         }
     }
 }
