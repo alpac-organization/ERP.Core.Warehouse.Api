@@ -37,6 +37,9 @@ namespace ERP.Core.Warehouse.Api.Infrastructure
                 configuration.GetSection("QrConfig")
             );
             
+            // Adaptador tipado de correo para INotificationDispatcher de ERP.Core
+            services.AddScoped<ERP.Core.Application.Commons.Interfaces.Notifications.ICoreEmailSender, CoreEmailSenderAdapter>();
+
             // services.AddJobScheduling();
             services.AddErpCoreServices(configuration);
             services.AddErpDatabaseServices(configuration);
