@@ -164,11 +164,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                                 ? $"Nueva solicitud de compra · {codesSummary}"
                                 : $"Nuevas solicitudes de compra ({createdCodes.Count})",
                             Body: $"{requesterName} registró la solicitud {codesSummary} pendiente de revisión.",
-                            PathRedirect: "/purchasing",
+                            PathRedirect: "/purchasing/purchase-requests",
                             EventCode: "shopping.request.created",
                             Severity: "action_required",
                             BranchId: access.Profile.BranchId,
-                            AreaId: access.Profile.AreaId),
+                            AreaId: access.Profile.AreaId,
+                            SendPush: true,
+                            SendEmail: true),
                         cancellationToken);
                 }
                 catch (Exception ex)

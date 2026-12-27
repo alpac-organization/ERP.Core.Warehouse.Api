@@ -194,7 +194,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                             ModuleId: moduleId,
                             Title: title,
                             Body: body,
-                            PathRedirect: $"/purchasing/requests/{purchaseRequest.Id}",
+                            PathRedirect: request.NewStatus == PurchaseRequestStatus.Approved
+                                ? "/purchasing/quotes"
+                                : "/purchasing/purchase-requests",
                             EventCode: eventCode,
                             Severity: severity,
                             AdditionalData: JsonSerializer.Serialize(new

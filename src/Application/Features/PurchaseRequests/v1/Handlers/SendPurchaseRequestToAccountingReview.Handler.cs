@@ -133,7 +133,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                             ModuleId: moduleId,
                             Title: $"Solicitud en revisión contable · {code}",
                             Body: $"Tu solicitud de compra {code} fue cotizada y enviada a revisión contable.",
-                            PathRedirect: $"/purchasing/requests/{purchaseRequest.Id}",
+                            PathRedirect: "/purchasing/analisys",
                             EventCode: "shopping.request.sent_to_accounting",
                             Severity: "info",
                             ActorProfileId: access.Profile?.Id),
