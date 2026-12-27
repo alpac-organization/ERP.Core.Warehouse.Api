@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Interfaces.Notifications;
 using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
@@ -16,7 +18,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
     public class SendPurchaseRequestToAccountingReviewHandler(
         IUnitOfWork _unitOfWork,
         IErrorManager _errorManager,
-        IPurchaseRequestVisibilityService _visibilityService)
+        IPurchaseRequestVisibilityService _visibilityService,
+        ILogger<SendPurchaseRequestToAccountingReviewHandler>? _logger = null,
+        INotificationDispatcher? _notificationDispatcher = null)
         : BaseValidatorHandler<SendPurchaseRequestToReviewCommand, bool>(_unitOfWork, _errorManager)
     {
         public override async Task<bool> Handle(SendPurchaseRequestToReviewCommand request, CancellationToken cancellationToken)
@@ -114,6 +118,32 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             purchaseRequest.RequestStatus = PurchaseRequestStatus.Revision;
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            if (_notificationDispatcher is not null && purchaseRequest.RegisteredByUserId != request.UserId)
+            {
+                try
+                {
+                    var code = purchaseRequest.Code ?? "-";
+                    var moduleId = access.Profile?.UserModuleRole
+                        .FirstOrDefault(m => m.IsActive && m.ModuleCode == request.ModuleCode)?.ModuleId;
+                    await _notificationDispatcher.SendPushAndEmailAsync(
+                        new NotificationDispatchRequest(
+                            RecipientUserId: purchaseRequest.RegisteredByUserId,
+                            CompanyId: request.CompanyId,
+                            ModuleId: moduleId,
+                            Title: $"Solicitud en revisión contable · {code}",
+                            Body: $"Tu solicitud de compra {code} fue cotizada y enviada a revisión contable.",
+                            PathRedirect: $"/purchasing/requests/{purchaseRequest.Id}",
+                            EventCode: "shopping.request.sent_to_accounting",
+                            Severity: "info",
+                            ActorProfileId: access.Profile?.Id),
+                        cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "No se pudo despachar notificación de revisión contable para {Code}.", purchaseRequest.Code);
+                }
+            }
 
             return true;
         }

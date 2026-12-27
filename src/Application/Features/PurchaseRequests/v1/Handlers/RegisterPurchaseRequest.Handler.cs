@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Application.Commons.Interfaces;
 using ERP.Core.Application.Commons.Interfaces.AWS;
+using ERP.Core.Application.Commons.Interfaces.Notifications;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Shopping;
@@ -18,7 +19,13 @@ using ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Commands;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handlers
 {
-    public class RegisterPurchaseRequestHandler(IUnitOfWork _unitOfWork, IErrorManager _errorManager, ICodeGenerator _codeGenerator, IS3StorageService _s3StorageService, ILogger<RegisterPurchaseRequestHandler> _logger) : BaseValidatorHandler<RegisterPurchaseRequestCommand, bool>(_unitOfWork, _errorManager)
+    public class RegisterPurchaseRequestHandler(
+        IUnitOfWork _unitOfWork,
+        IErrorManager _errorManager,
+        ICodeGenerator _codeGenerator,
+        IS3StorageService _s3StorageService,
+        ILogger<RegisterPurchaseRequestHandler> _logger,
+        INotificationDispatcher? _notificationDispatcher = null) : BaseValidatorHandler<RegisterPurchaseRequestCommand, bool>(_unitOfWork, _errorManager)
     {
         public override async Task<bool> Handle(RegisterPurchaseRequestCommand request, CancellationToken cancellationToken)
         {
@@ -96,10 +103,13 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 preparedRequests.Add(purchaseRequest);
             }
 
+            var createdCodes = new List<string>(preparedRequests.Count);
+
             try
             {
                 await _unitOfWork.ExecuteWithUniqueCodeRetryAsync(async token =>
                 {
+                    createdCodes.Clear();
                     var lastCodeByRequestType = new Dictionary<PurchaseRequestType, string>();
 
                     foreach (var purchaseRequest in preparedRequests)
@@ -116,6 +126,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                             access.Profile);
 
                         await _unitOfWork.PurchaseRequests.RegisterPurchaseRequest(purchaseRequestEntity);
+                        createdCodes.Add(code);
 
                         foreach (var productItem in purchaseRequest.PurchaseRequestItems)
                         {
@@ -136,6 +147,34 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 return _errorManager.ThrowBadRequest<bool>(
                     "No se pudo registrar la solicitud de compra. Intente nuevamente.",
                     "ERP:PURCHASE_REQUEST_PERSISTENCE_ERROR");
+            }
+
+            if (_notificationDispatcher is not null && createdCodes.Count > 0)
+            {
+                try
+                {
+                    var requesterName = access.User?.Fullname ?? "Un colaborador";
+                    var codesSummary = string.Join(", ", createdCodes);
+                    await _notificationDispatcher.NotifyModuleApproversAsync(
+                        new ModuleWorkflowNotificationRequest(
+                            CompanyId: request.CompanyId,
+                            ModuleCode: request.ModuleCode!,
+                            ActorUserId: request.UserId,
+                            Title: createdCodes.Count == 1
+                                ? $"Nueva solicitud de compra · {codesSummary}"
+                                : $"Nuevas solicitudes de compra ({createdCodes.Count})",
+                            Body: $"{requesterName} registró la solicitud {codesSummary} pendiente de revisión.",
+                            PathRedirect: "/purchasing",
+                            EventCode: "shopping.request.created",
+                            Severity: "action_required",
+                            BranchId: access.Profile.BranchId,
+                            AreaId: access.Profile.AreaId),
+                        cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "No se pudo despachar notificación de nueva solicitud de compra ({Codes}).", string.Join(", ", createdCodes));
+                }
             }
 
             _logger.LogInformation("Se registro exitosamente la solicitud de compra");
