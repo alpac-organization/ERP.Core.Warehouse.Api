@@ -345,7 +345,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         ModuleId: moduleId,
                         Title: title,
                         Body: body,
-                        PathRedirect: $"/purchasing/requests/{prInfo.Id}",
+                        PathRedirect: approved
+                        ? "/purchasing/purchase-orders"
+                        : "/purchasing/purchase-requests",
                         EventCode: approved ? "shopping.po.created" : "shopping.management.rejected",
                         Severity: approved ? "success" : "error",
                         ActorProfileId: actorProfileId),

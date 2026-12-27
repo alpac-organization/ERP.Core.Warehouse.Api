@@ -185,7 +185,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                                 ModuleId: moduleId,
                                 Title: title,
                                 Body: body,
-                                PathRedirect: $"/purchasing/requests/{prInfo.Id}",
+                                PathRedirect: request.IsApproved
+                                    ? "/purchasing/analisys"
+                                    : "/purchasing/purchase-requests",
                                 EventCode: request.IsApproved ? "shopping.accounting.approved" : "shopping.accounting.rejected",
                                 Severity: request.IsApproved ? "info" : "error",
                                 ActorProfileId: access.Profile?.Id),
