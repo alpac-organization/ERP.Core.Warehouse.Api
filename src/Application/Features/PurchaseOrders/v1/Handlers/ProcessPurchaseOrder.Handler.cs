@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Interfaces.Notifications;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Database.Domain.Entities.Shopping;
 
@@ -17,7 +19,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
     public class ProcessPurchaseOrderHandler(
         IUnitOfWork unitOfWork,
         IErrorManager errorManager,
-        ICodeGenerator codeGenerator)
+        ICodeGenerator codeGenerator,
+        ILogger<ProcessPurchaseOrderHandler>? _logger = null,
+        INotificationDispatcher? _notificationDispatcher = null)
         : BaseValidatorHandler<ProcessPurchaseOrderCommand, bool>(unitOfWork, errorManager)
     {
         private const int MaxCodeGenerationAttempts = 5;
@@ -84,10 +88,12 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     var purchaseRequestId = review.PurchaseRequestId;
                     var reviewerUserId = access.User.Id;
 
+                    var generatedOrderCodes = new List<string>();
                     try
                     {
                         await _unitOfWork.ExecuteWithUniqueCodeRetryAsync(async token =>
                         {
+                            generatedOrderCodes.Clear();
                             var reviewToUpdate = await _unitOfWork.PurchaseRequestsReviewedManagement.Entities
                                 .Where(rev => rev.Id == request.RequisitionManagementReviewId
                                            && rev.Status == ManagementReviewStatus.Pending)
@@ -144,6 +150,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                                 var purchaseOrder = reviewToUpdate.ToPurchaseOrderEntity(reviewerUserId);
                                 purchaseOrder.SupplierId = supplierGroup.Key;
                                 purchaseOrder.Code = poCode;
+                                generatedOrderCodes.Add(poCode);
 
                                 if (request.GeneratePaymentRequest && !string.IsNullOrWhiteSpace(paymentRequestCode))
                                 {
@@ -201,6 +208,19 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         };
                     }
 
+                    var moduleId = access.Profile?.UserModuleRole
+                        .FirstOrDefault(m => m.IsActive && m.ModuleCode == request.ModuleCode)?.ModuleId;
+
+                    await NotifyPurchaseOrderOutcomeAsync(
+                        purchaseRequestId,
+                        request.CompanyId,
+                        moduleId,
+                        access.Profile?.Id,
+                        approved: true,
+                        generatedOrderCodes,
+                        request.Comments,
+                        cancellationToken);
+
                     return true;
                 }
                 case ManagementReviewStatus.Rejected:
@@ -209,6 +229,20 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     review.Comments = request.Comments;
                     review.Status = ManagementReviewStatus.Rejected;
                     await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+                    var moduleId = access.Profile?.UserModuleRole
+                        .FirstOrDefault(m => m.IsActive && m.ModuleCode == request.ModuleCode)?.ModuleId;
+
+                    await NotifyPurchaseOrderOutcomeAsync(
+                        review.PurchaseRequestId,
+                        request.CompanyId,
+                        moduleId,
+                        access.Profile?.Id,
+                        approved: false,
+                        [],
+                        request.Comments,
+                        cancellationToken);
+
                     return true;
                 }
                 default:
@@ -265,6 +299,62 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
             }
 
             throw new PurchaseCodeGenerationException(errorCode, errorMessage);
+        }
+
+        private async Task NotifyPurchaseOrderOutcomeAsync(
+            Guid purchaseRequestId,
+            Guid companyId,
+            Guid? moduleId,
+            Guid? actorProfileId,
+            bool approved,
+            List<string> generatedOrderCodes,
+            string? comments,
+            CancellationToken ct)
+        {
+            if (_notificationDispatcher is null) return;
+
+            try
+            {
+                var prInfo = await _unitOfWork.PurchaseRequests.Entities
+                    .AsNoTracking()
+                    .Where(p => p.Id == purchaseRequestId)
+                    .Select(p => new { p.Id, p.Code, p.RegisteredByUserId })
+                    .FirstOrDefaultAsync(ct);
+
+                if (prInfo is null) return;
+
+                var reqCode = prInfo.Code ?? "-";
+                var ordersText = generatedOrderCodes.Count > 0
+                    ? $" ({string.Join(", ", generatedOrderCodes)})"
+                    : string.Empty;
+
+                var title = approved
+                    ? $"Orden de compra generada · {reqCode}"
+                    : $"Solicitud rechazada en Gerencia · {reqCode}";
+
+                var body = approved
+                    ? $"Tu solicitud de compra {reqCode} fue aprobada por Gerencia y se generó la orden de compra{ordersText}."
+                    : string.IsNullOrWhiteSpace(comments)
+                        ? $"Tu solicitud de compra {reqCode} fue rechazada en revisión de Gerencia."
+                        : $"Tu solicitud de compra {reqCode} fue rechazada en Gerencia. Comentario: {comments}";
+
+                await _notificationDispatcher.SendPushAndEmailAsync(
+                    new NotificationDispatchRequest(
+                        RecipientUserId: prInfo.RegisteredByUserId,
+                        CompanyId: companyId,
+                        ModuleId: moduleId,
+                        Title: title,
+                        Body: body,
+                        PathRedirect: $"/purchasing/requests/{prInfo.Id}",
+                        EventCode: approved ? "shopping.po.created" : "shopping.management.rejected",
+                        Severity: approved ? "success" : "error",
+                        ActorProfileId: actorProfileId),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "No se pudo despachar notificación final de Orden de Compra para PurchaseRequestId={PurchaseRequestId}.", purchaseRequestId);
+            }
         }
 
         private sealed class PurchaseCodeGenerationException(string errorCode, string message)

@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Application.Commons.Interfaces;
+using ERP.Core.Application.Commons.Interfaces.Notifications;
 using ERP.Core.Application.Commons.Utils;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
@@ -16,7 +18,9 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
     public class SendPurchaseRequestToManagementReviewHandler(
         IUnitOfWork _unitOfWork,
         IErrorManager _errorManager,
-        IPurchaseRequestVisibilityService _visibilityService)
+        IPurchaseRequestVisibilityService _visibilityService,
+        ILogger<SendPurchaseRequestToManagementReviewHandler>? _logger = null,
+        INotificationDispatcher? _notificationDispatcher = null)
         : BaseValidatorHandler<SendPurchaseRequestToManagementReviewCommand, bool>(_unitOfWork, _errorManager)
     {
         public override async Task<bool> Handle(SendPurchaseRequestToManagementReviewCommand request, CancellationToken cancellationToken)
@@ -150,6 +154,49 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             }
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            if (_notificationDispatcher is not null)
+            {
+                try
+                {
+                    var prInfo = await _unitOfWork.PurchaseRequests.Entities
+                        .AsNoTracking()
+                        .Where(p => p.Id == requisitionPending.PurchaseRequestId)
+                        .Select(p => new { p.Id, p.Code, p.RegisteredByUserId })
+                        .FirstOrDefaultAsync(cancellationToken);
+
+                    if (prInfo is not null && prInfo.RegisteredByUserId != request.UserId)
+                    {
+                        var code = prInfo.Code ?? "-";
+                        var title = request.IsApproved
+                            ? $"Solicitud enviada a Gerencia · {code}"
+                            : $"Solicitud observada en Finanzas · {code}";
+                        var body = request.IsApproved
+                            ? $"Tu solicitud de compra {code} fue aprobada en Finanzas y pasó a aprobación de Gerencia."
+                            : $"Tu solicitud de compra {code} fue rechazada en revisión contable.";
+
+                        var moduleId = access.Profile?.UserModuleRole
+                            .FirstOrDefault(m => m.IsActive && m.ModuleCode == request.ModuleCode)?.ModuleId;
+
+                        await _notificationDispatcher.SendPushAndEmailAsync(
+                            new NotificationDispatchRequest(
+                                RecipientUserId: prInfo.RegisteredByUserId,
+                                CompanyId: request.CompanyId,
+                                ModuleId: moduleId,
+                                Title: title,
+                                Body: body,
+                                PathRedirect: $"/purchasing/requests/{prInfo.Id}",
+                                EventCode: request.IsApproved ? "shopping.accounting.approved" : "shopping.accounting.rejected",
+                                Severity: request.IsApproved ? "info" : "error",
+                                ActorProfileId: access.Profile?.Id),
+                            cancellationToken);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "No se pudo despachar notificación de revisión financiera ({ReviewId}).", requisitionPending.Id);
+                }
+            }
 
             return true;
         }
