@@ -51,18 +51,14 @@ public class UpdateAssignmentHandler(IUnitOfWork _unitOfWork, IErrorManager _err
                 "No tienes acceso a la asignación seleccionada", "ERP:ASSIGNMENT_OPERATIONAL_COMPANY_MISMATCH");
         }
 
-        // Bloquear edición si ya avanzó en el flujo
+        #region Bloqueo Patch
         var hasAdvanced = assignment.Status is AssignmentOperationalStatus.InProgress
             or AssignmentOperationalStatus.OnHold
             or AssignmentOperationalStatus.Downloaded
-            or AssignmentOperationalStatus.AsignCompleted
-            or AssignmentOperationalStatus.SentToStorage
             || assignment.AssignmentMerchandises.Any(m =>
                 m.Status is AssignmentOperationalStatus.InProgress
                 or AssignmentOperationalStatus.OnHold
                 or AssignmentOperationalStatus.Downloaded
-                or AssignmentOperationalStatus.AsignCompleted
-                or AssignmentOperationalStatus.SentToStorage
                 || m.StockPlacements.Count > 0
                 || m.Codes.Count > 0);
 
@@ -72,6 +68,7 @@ public class UpdateAssignmentHandler(IUnitOfWork _unitOfWork, IErrorManager _err
                 "No se puede editar la asignación porque ya avanzó en el flujo operativo",
                 "ERP:ASSIGNMENT_ALREADY_IN_PROGRESS");
         }
+        #endregion Bloqueo Patch
 
         var now = DateTime.UtcNow;
 
