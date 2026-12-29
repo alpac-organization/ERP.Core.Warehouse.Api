@@ -122,6 +122,46 @@ public class UpdateAssignmentHandler(IUnitOfWork _unitOfWork, IErrorManager _err
                     return validation.Value;
                 }
 
+                // No permitir mezclar propio y tercerizado dentro de la MISMA categoría.
+                // (Propio/tercerizado entre categorías distintas sí está permitido.)
+                var hasOutsourcedCrewRows = item.OutsourcedCrews is { Count: > 0 };
+                var hasOutsourcedMachineryRows = item.OutsourcedMachineries is { Count: > 0 };
+
+                // El FE envía colaboradores solo cuando cambian (undefined->default [] en C#); [] no se usa como "borrar todo".
+                var collaboratorsTouched = item.Collaborators is { Count: > 0 };
+                var effectiveOwnCollaborators = collaboratorsTouched
+                    ? item.Collaborators!.Any(c => !c.IsDeleted)
+                    : (item.AssignmentMerchandiseId.HasValue
+                        && existingById.TryGetValue(item.AssignmentMerchandiseId.Value, out var existingForCollab)
+                        && existingForCollab.Collaborators.Any(c => c.IsActive && c.DeletedAt == null));
+
+                if (effectiveOwnCollaborators && hasOutsourcedCrewRows)
+                {
+                    return _errorManager.ThrowBadRequest<Unit>(
+                        "No se puede combinar colaboradores propios con cuadrilla tercerizada.",
+                        "ERP:ASSIGNMENT_CREW_CONFLICT");
+                }
+
+                // OutsourcedMachineries != null (incl. lista vacía) o flag/equipmentId => el patch gestiona el recurso.
+                var equipmentResourceTouched =
+                    item.EquipmentId.HasValue
+                    || item.HasOutsourcedMachinery
+                    || item.OutsourcedMachineries != null;
+
+                var effectiveEquipmentId = item.EquipmentId
+                    ?? (item.AssignmentMerchandiseId.HasValue
+                        && existingById.TryGetValue(item.AssignmentMerchandiseId.Value, out var existingForEquip)
+                        && !equipmentResourceTouched
+                        ? existingForEquip.EquipmentId
+                        : null);
+
+                if (effectiveEquipmentId.HasValue && hasOutsourcedMachineryRows)
+                {
+                    return _errorManager.ThrowBadRequest<Unit>(
+                        "No se puede combinar equipo propio con maquinaria tercerizada.",
+                        "ERP:ASSIGNMENT_MACHINERY_CONFLICT");
+                }
+
                 // Editar existente
                 if (item.AssignmentMerchandiseId.HasValue
                     && existingById.TryGetValue(item.AssignmentMerchandiseId.Value, out var existing))
@@ -270,11 +310,21 @@ DeletedAt == null)
             target.Observations = source.Observations;
         if (source.WarehouseId.HasValue)
             target.WarehouseId = source.WarehouseId;
-        if (source.EquipmentId.HasValue)
+
+        // Equipo: asignar si viene valor; limpiar si el patch toca el recurso de equipo/maquinaria
+        // (permite resolver registros mixtos/legado: quitar propio al pasar a tercerizado, y viceversa).
+        var equipmentResourceTouched =
+            source.EquipmentId.HasValue
+            || source.HasOutsourcedMachinery
+            || source.OutsourcedMachineries != null;
+        if (equipmentResourceTouched)
             target.EquipmentId = source.EquipmentId;
 
-        target.HasOutsourcedCrew = source.HasOutsourcedCrew || (source.OutsourcedCrews is { Count: > 0 });
-        target.HasOutsourcedMachinery = source.HasOutsourcedMachinery || (source.OutsourcedMachineries is { Count: > 0 });
+        // Fuente de verdad: filas reales (evita flags inconsistentes). null = no tocado.
+        if (source.OutsourcedCrews != null)
+            target.HasOutsourcedCrew = source.OutsourcedCrews is { Count: > 0 };
+        if (source.OutsourcedMachineries != null)
+            target.HasOutsourcedMachinery = source.OutsourcedMachineries is { Count: > 0 };
     }
 
     private async System.Threading.Tasks.Task SyncCollaboratorsAsync(

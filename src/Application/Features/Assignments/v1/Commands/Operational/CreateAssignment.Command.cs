@@ -32,10 +32,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Op
 
         // Recursos tercerizados (se persisten en AdditionalData de la mercadería)
         public bool HasOutsourcedCrew { get; set; }
-        public List<CreateAssignmentOutsourcedCrewCommand> OutsourcedCrews { get; set; } = [];
+        // null = no tocado (patch parcial); lista (incl. vacía) = valor explícito.
+        public List<CreateAssignmentOutsourcedCrewCommand>? OutsourcedCrews { get; set; } = null;
 
         public bool HasOutsourcedMachinery { get; set; }
-        public List<CreateAssignmentOutsourcedMachineryCommand> OutsourcedMachineries { get; set; } = [];
+        public List<CreateAssignmentOutsourcedMachineryCommand>? OutsourcedMachineries { get; set; } = null;
     }
 
     public class CreateAssignmentCollaboratorCommand
