@@ -1,10 +1,11 @@
 using MediatR;
 using ERP.Core.Database.Domain.Enums;
 using ERP.Core.Domain.Entities.Bases;
+using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operational;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Operational
 {
-    public class CreateAssignmentCommand : BaseRequest, IRequest<Unit>
+    public class CreateAssignmentCommand : BaseRequest, IRequest<CreateAssignmentResponseDto>
     {
         public Guid OperationalOrderId { get; set; }
         public Guid CustomerId { get; set; }
