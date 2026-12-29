@@ -5,9 +5,11 @@ using Microsoft.Extensions.Logging;
 using ERP.Core.Application.Commons.Interfaces;
 
 using ERP.Core.Database.Domain.Enums;
+using ERP.Core.Database.Domain.Entities.Operations;
 using ERP.Core.Database.Application.Commons.Interfaces.Bases;
 using ERP.Core.Database.Application.Commons.Interfaces.Repositories;
 
+using ERP.Core.Warehouse.Api.Application.Helpers.Assignments;
 using ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Commands.Task;
 
 namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Task;
@@ -35,18 +37,6 @@ public class SendToUnloadingHandler(IUnitOfWork _unitOfWork, IErrorManager _erro
             return _errorManager.ThrowForbidden<Unit>(
                 "No tienes acceso a la asignación seleccionada", "ERP:ASSIGNMENT_OPERATIONAL_COMPANY_MISMATCH");
 
-        if (!assignment.HasCollaboratorsAssigned)
-            return _errorManager.ThrowBadRequest<Unit>("No es posible continuar: la asignación no tiene colaboradores asignados.",
-                "ERP:ASSIGNMENT_HAS_NO_COLLABORATORS");
-
-        if (!assignment.HasEquipmentAssigned)
-            return _errorManager.ThrowBadRequest<Unit>("No es posible continuar: la asignación no tiene maquinaria asignada.",
-                "ERP:ASSIGNMENT_HAS_NO_MACHINERY");
-
-        if (string.IsNullOrEmpty(assignment.Observations))
-            return _errorManager.ThrowBadRequest<Unit>("No es posible continuar: la asignación no tiene instrucciones en el campo \"Observaciones\".",
-                "ERP:ASSIGNMENT_HAS_NO_OBSERVATIONS");
-
         var receptionId = assignment.OperationalOrder.ReceptionId;
 
         var receptionAssignments = await _unitOfWork.AssignmentOperationals.Entities
@@ -58,13 +48,22 @@ public class SendToUnloadingHandler(IUnitOfWork _unitOfWork, IErrorManager _erro
             .ToListAsync(ct);
 
         var notReady = receptionAssignments
-            .FirstOrDefault(a => !a.HasCollaboratorsAssigned || !a.HasEquipmentAssigned
-                                 || string.IsNullOrWhiteSpace(a.Observations));
+            .FirstOrDefault(a => !IsAssignmentComplete(a));
 
         if (notReady is not null)
-            return _errorManager.ThrowBadRequest<Unit>(
-                "No es posible enviar a descarga: existen asignaciones de la misma recepción que aún no están listas (faltan colaboradores, maquinaria u observaciones).",
-                "ERP:ASSIGNMENT_RECEPTION_NOT_READY");
+        {
+            if (notReady.Id == assignment.Id)
+                return _errorManager.ThrowBadRequest<Unit>(
+                    "No es posible enviar a descarga: la asignación seleccionada y todas sus mercaderías deben estar completas.",
+                    "ERP:ASSIGNMENT_RECEPTION_NOT_READY");
+
+            var pendingPo = notReady.OperationalOrder?.PoCode;
+            var message = string.IsNullOrWhiteSpace(pendingPo)
+                ? "No es posible enviar a descarga: existen asignaciones de la misma recepción que aún no están completas."
+                : $"No es posible enviar a descarga: existen asignaciones de la misma recepción que aún no están completas. Pendiente PO: {pendingPo}";
+
+            return _errorManager.ThrowBadRequest<Unit>(message, "ERP:ASSIGNMENT_RECEPTION_NOT_READY");
+        }
 
         _logger.LogInformation("📤 Enviando a Bodega...");
 
@@ -85,5 +84,18 @@ public class SendToUnloadingHandler(IUnitOfWork _unitOfWork, IErrorManager _erro
         _logger.LogInformation("📬 Se ha enviado a Bodega");
 
         return Unit.Value;
+    }
+
+    private static bool IsAssignmentComplete(AssignmentOperational item)
+    {
+        var activeMerchandises = item.AssignmentMerchandises
+            .Where(m => m.IsActive && m.DeletedAt == null)
+            .ToList();
+
+        return item.Status == AssignmentOperationalStatus.AsignCompleted
+            && activeMerchandises.Count > 0
+            && activeMerchandises.All(m =>
+                m.Status == AssignmentOperationalStatus.AsignCompleted
+                && AssignmentCompletenessHelper.IsMerchandiseComplete(m));
     }
 }
