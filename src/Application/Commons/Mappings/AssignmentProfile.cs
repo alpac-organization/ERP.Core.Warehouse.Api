@@ -35,13 +35,14 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                     src.OperationalOrderConsignee != null && src.OperationalOrderConsignee.Customer != null
                         ? (src.OperationalOrderConsignee.Customer.TradeName ?? src.OperationalOrderConsignee.Customer.LegalName)
                         : null))
-                .ForMember(dest => dest.TotalMerchandiseCount, opt => opt.MapFrom(src => src.AssignmentMerchandises.Count))
+                .ForMember(dest => dest.TotalMerchandiseCount, opt => opt.MapFrom(src =>
+                    src.AssignmentMerchandises.Count(m => m.IsActive && m.DeletedAt == null)))
                 .ForMember(dest => dest.MerchandiseWithWarehouseCount, opt => opt.MapFrom(src =>
-                    src.AssignmentMerchandises.Count(m => m.WarehouseId.HasValue)))
+                    src.AssignmentMerchandises.Count(m => m.IsActive && m.DeletedAt == null && m.WarehouseId.HasValue)))
                 .ForMember(dest => dest.MerchandiseWithCollaboratorsCount, opt => opt.MapFrom(src =>
-                    src.AssignmentMerchandises.Count(m => m.Collaborators.Count > 0)))
+                    src.AssignmentMerchandises.Count(m => m.IsActive && m.DeletedAt == null && (m.HasOutsourcedCrew || m.Collaborators.Any(c => c.IsActive && c.DeletedAt == null)))))
                 .ForMember(dest => dest.MerchandiseWithEquipmentCount, opt => opt.MapFrom(src =>
-                    src.AssignmentMerchandises.Count(m => m.EquipmentId.HasValue)));
+                    src.AssignmentMerchandises.Count(m => m.IsActive && m.DeletedAt == null && (m.EquipmentId.HasValue || m.HasOutsourcedMachinery))));
 
             CreateMap<AssignmentOperational, AssignmentOperationalDetailsDto>()
                 .ForMember(dest => dest.IsAlerted, opt => opt.MapFrom(src => src.OperationalOrder.IsAlerted))
@@ -59,7 +60,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                             CustomerCode = src.OperationalOrderConsignee.Customer != null ? src.OperationalOrderConsignee.Customer.CIFCode : null,
                             CustomerType = src.OperationalOrderConsignee.Customer != null ? src.OperationalOrderConsignee.Customer.CustomerType : null
                         }))
-                .ForMember(dest => dest.Merchandises, opt => opt.MapFrom(src => src.AssignmentMerchandises))
+                .ForMember(dest => dest.Merchandises, opt => opt.MapFrom(src => src.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null)))
                 .IncludeBase<AssignmentOperational, AssignmentOperationalDto>();
 
             CreateMap<AssignmentMerchandise, AssignmentMerchandiseDetailsDto>()
