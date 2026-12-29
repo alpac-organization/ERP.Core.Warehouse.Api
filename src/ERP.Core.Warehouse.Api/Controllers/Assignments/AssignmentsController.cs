@@ -59,10 +59,10 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
 
         #region Post
         [HttpPost("companies/{company_id}/modules/{module_code}/operational-orders/{operational_order_id}/assignments")]
-        [ProducesResponseType(typeof(CreatedResult), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(CreateAssignmentResponseDto), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<CreatedResult> CreateAssignmentAsync([FromRoute] Guid company_id, [FromRoute] string module_code, [FromRoute] Guid operational_order_id, [FromBody] CreateAssignmentCommand payload)
+        public async Task<ActionResult<CreateAssignmentResponseDto>> CreateAssignmentAsync([FromRoute] Guid company_id, [FromRoute] string module_code, [FromRoute] Guid operational_order_id, [FromBody] CreateAssignmentCommand payload)
         {
             var userIdStr = HttpContext.Items["UserId"] as string;
 
@@ -71,9 +71,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.Assignments
             payload.OperationalOrderId = operational_order_id;
             payload.UserId = Guid.Parse(userIdStr ?? "");
 
-            await _mediator.Send(payload);
+            var response = await _mediator.Send(payload);
 
-            return Created();
+            return Created(string.Empty, response);
         }
         #endregion Post
 
