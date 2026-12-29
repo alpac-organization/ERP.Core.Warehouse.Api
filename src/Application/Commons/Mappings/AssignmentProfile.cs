@@ -61,7 +61,20 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                             CustomerType = src.OperationalOrderConsignee.Customer != null ? src.OperationalOrderConsignee.Customer.CustomerType : null
                         }))
                 .ForMember(dest => dest.Merchandises, opt => opt.MapFrom(src => src.AssignmentMerchandises.Where(m => m.IsActive && m.DeletedAt == null)))
+                .ForMember(dest => dest.OtherReceptionAssignments, opt => opt.Ignore())
                 .IncludeBase<AssignmentOperational, AssignmentOperationalDto>();
+
+            CreateMap<AssignmentOperational, ReceptionAssignmentShortcutDto>()
+                .ForMember(dest => dest.AssignmentId, opt => opt.MapFrom(src => src.Id))
+                .ForMember(dest => dest.OperationalOrderId, opt => opt.MapFrom(src => src.OperationalOrderId))
+                .ForMember(dest => dest.ReceptionCode, opt => opt.MapFrom(src =>
+                    src.OperationalOrder.Reception != null ? src.OperationalOrder.Reception.ReceptionCode : null))
+                .ForMember(dest => dest.PoCode, opt => opt.MapFrom(src => src.OperationalOrder.PoCode))
+                .ForMember(dest => dest.CustomerName, opt => opt.MapFrom(src =>
+                    src.OperationalOrderConsignee != null && src.OperationalOrderConsignee.Customer != null
+                        ? (src.OperationalOrderConsignee.Customer.TradeName ?? src.OperationalOrderConsignee.Customer.LegalName)
+                        : null))
+                .ForMember(dest => dest.Status, opt => opt.MapFrom(src => src.Status));
 
             CreateMap<AssignmentMerchandise, AssignmentMerchandiseDetailsDto>()
                 .ForMember(dest => dest.AssignmentMerchandiseId, opt => opt.MapFrom(src => src.Id))
