@@ -91,7 +91,7 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                     EquipmentTypeName = src.Equipment.EquipmentType != null ? src.Equipment.EquipmentType.Name : null,
                     FuelTypes = src.Equipment.FuelTypes != null ? src.Equipment.FuelTypes.Select(f => f.FuelType).ToList() : new List<FuelType>()
                 }))
-                .ForMember(dest => dest.Collaborators, opt => opt.MapFrom(src => src.Collaborators))
+                .ForMember(dest => dest.Collaborators, opt => opt.MapFrom(src => src.Collaborators.Where(c => c.IsActive && c.DeletedAt == null)))
                 .ForMember(dest => dest.StockPlacements, opt => opt.MapFrom(src => src.StockPlacements))
                 .ForMember(dest => dest.Codes, opt => opt.MapFrom(src => src.Codes));
 
