@@ -61,9 +61,7 @@ public static class AssignmentCompletenessHelper
 
     public static AssignmentOperationalStatus ResolveMerchandiseStatus(
         CreateAssignmentMerchandiseCommand command, bool isOperationalOrderInfoComplete)
-        => isOperationalOrderInfoComplete
-            ? GetMerchandiseStatus(command)
-            : AssignmentOperationalStatus.Pending;
+        => GetMerchandiseStatus(command);
 
     public static AssignmentOperationalStatus ResolveAssignmentStatus(
         CreateAssignmentCommand command, bool isOperationalOrderInfoComplete)
@@ -104,24 +102,22 @@ public static class AssignmentCompletenessHelper
             {
                 new OutsourcedResource
                 {
-                    OutsourcedCrews = hasOutsourcedCrew
-                        ? command.OutsourcedCrews
+                    OutsourcedCrews = command.OutsourcedCrews is { Count: > 0 } crews
+                        ? [.. crews
                             .Select(c => new OutsourcedCrew
                             {
                                 Name = c.Name,
                                 IdentificationNumber = c.IdentificationNumber
-                            })
-                            .ToList()
+                            })]
                         : [],
-                    OutsourcedMachineries = hasOutsourcedMachinery
-                        ? command.OutsourcedMachineries
+                    OutsourcedMachineries = command.OutsourcedMachineries is { Count: > 0 } machineries
+                        ? [.. machineries
                             .Select(m => new OutsourcedMachinery
                             {
                                 Type = m.Type,
                                 Supplier = m.Supplier,
                                 Chasis = m.Chasis
-                            })
-                            .ToList()
+                            })]
                         : null
                 }
             }
@@ -154,17 +150,6 @@ public static class AssignmentCompletenessHelper
             .Where(m => m.IsActive && m.DeletedAt == null)
             .ToList();
 
-        if (!isOperationalOrderInfoComplete)
-        {
-            if (CanRecompute(assignment.Status))
-                assignment.Status = AssignmentOperationalStatus.Pending;
-
-            foreach (var merchandise in activeMerchandises.Where(m => CanRecompute(m.Status)))
-                merchandise.Status = AssignmentOperationalStatus.Pending;
-
-            return;
-        }
-
         foreach (var merchandise in activeMerchandises.Where(m => CanRecompute(m.Status)))
         {
             merchandise.Status = IsMerchandiseComplete(merchandise)
@@ -174,7 +159,9 @@ public static class AssignmentCompletenessHelper
 
         if (CanRecompute(assignment.Status))
         {
-            assignment.Status = activeMerchandises.Count > 0 && activeMerchandises.All(IsMerchandiseComplete)
+            assignment.Status = isOperationalOrderInfoComplete
+                && activeMerchandises.Count > 0
+                && activeMerchandises.All(IsMerchandiseComplete)
                 ? AssignmentOperationalStatus.AsignCompleted
                 : AssignmentOperationalStatus.Pending;
         }
