@@ -10,6 +10,17 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Dtos.Operat
 
         public AssignmentConsigneeDto? Consignee { get; set; }
         public List<AssignmentMerchandiseDetailsDto> Merchandises { get; set; } = [];
+        public List<ReceptionAssignmentShortcutDto> OtherReceptionAssignments { get; set; } = [];
+    }
+
+    public class ReceptionAssignmentShortcutDto
+    {
+        public Guid AssignmentId { get; set; }
+        public Guid OperationalOrderId { get; set; }
+        public string? ReceptionCode { get; set; }
+        public string? PoCode { get; set; }
+        public string? CustomerName { get; set; }
+        public AssignmentOperationalStatus Status { get; set; }
     }
 
     public class AssignmentConsigneeDto

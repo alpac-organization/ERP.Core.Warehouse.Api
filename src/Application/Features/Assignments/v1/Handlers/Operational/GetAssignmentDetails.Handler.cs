@@ -81,8 +81,27 @@ namespace ERP.Core.Warehouse.Api.Application.Features.Assignments.v1.Handlers.Op
                     "No tienes acceso a la asignacion operativa seleccionada",
                     "ERP:ASSIGNMENT_OPERATIONAL_COMPANY_MISMATCH");
             }
-            
-            return _mapper.Map<AssignmentOperationalDetailsDto>(assignment);
+
+            var receptionId = assignment.OperationalOrder.ReceptionId;
+
+            var otherAssignments = await _unitOfWork.AssignmentOperationals.Entities
+                .Include(ao => ao.OperationalOrder)
+                    .ThenInclude(po => po.Reception)
+                .Include(ao => ao.OperationalOrderConsignee)
+                    .ThenInclude(c => c!.Customer)
+                .Where(ao => ao.IsActive && ao.DeletedAt == null)
+                .Where(ao => ao.Id != request.AssignmentId)
+                .Where(ao => ao.OperationalOrder.ReceptionId == receptionId
+                             && ao.OperationalOrder.CompanyId == request.CompanyId)
+                .OrderBy(ao => ao.CreatedAt)
+                .AsSplitQuery()
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+
+            var result = _mapper.Map<AssignmentOperationalDetailsDto>(assignment);
+            result.OtherReceptionAssignments = _mapper.Map<List<ReceptionAssignmentShortcutDto>>(otherAssignments);
+
+            return result;
         }
     }
 }
