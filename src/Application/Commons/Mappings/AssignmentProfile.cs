@@ -169,8 +169,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 {
                     new OutsourcedResource
                     {
-                        OutsourcedCrews = hasOutsourcedCrew
-                            ? command.OutsourcedCrews
+                        OutsourcedCrews = command.OutsourcedCrews is { Count: > 0 } crews
+                            ? crews
                                 .Select(c => new OutsourcedCrew
                                 {
                                     Name = c.Name,
@@ -178,8 +178,8 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                                 })
                                 .ToList()
                             : [],
-                        OutsourcedMachineries = hasOutsourcedMachinery
-                            ? command.OutsourcedMachineries
+                        OutsourcedMachineries = command.OutsourcedMachineries is { Count: > 0 } machineries
+                            ? machineries
                                 .Select(m => new OutsourcedMachinery
                                 {
                                     Type = m.Type,
