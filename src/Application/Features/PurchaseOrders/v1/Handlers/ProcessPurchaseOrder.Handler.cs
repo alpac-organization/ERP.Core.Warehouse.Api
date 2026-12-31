@@ -208,8 +208,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                         };
                     }
 
-                    var moduleId = access.Profile?.UserModuleRole
-                        .FirstOrDefault(m => m.IsActive && m.ModuleCode == request.ModuleCode)?.ModuleId;
+                    var moduleId = await _unitOfWork.Modules.Entities
+                        .AsNoTracking()
+                        .Where(m => m.Code == request.ModuleCode && m.DeletedAt == null)
+                        .Select(m => (Guid?)m.Id)
+                        .FirstOrDefaultAsync(cancellationToken);
 
                     await NotifyPurchaseOrderOutcomeAsync(
                         purchaseRequestId,
@@ -230,8 +233,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseOrders.v1.Handlers
                     review.Status = ManagementReviewStatus.Rejected;
                     await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-                    var moduleId = access.Profile?.UserModuleRole
-                        .FirstOrDefault(m => m.IsActive && m.ModuleCode == request.ModuleCode)?.ModuleId;
+                    var moduleId = await _unitOfWork.Modules.Entities
+                        .AsNoTracking()
+                        .Where(m => m.Code == request.ModuleCode && m.DeletedAt == null)
+                        .Select(m => (Guid?)m.Id)
+                        .FirstOrDefaultAsync(cancellationToken);
 
                     await NotifyPurchaseOrderOutcomeAsync(
                         review.PurchaseRequestId,

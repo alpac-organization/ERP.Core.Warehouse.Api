@@ -175,8 +175,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                             ? $"Tu solicitud de compra {code} fue aprobada en Finanzas y pasó a aprobación de Gerencia."
                             : $"Tu solicitud de compra {code} fue rechazada en revisión contable.";
 
-                        var moduleId = access.Profile?.UserModuleRole
-                            .FirstOrDefault(m => m.IsActive && m.ModuleCode == request.ModuleCode)?.ModuleId;
+                        var moduleId = await _unitOfWork.Modules.Entities
+                            .AsNoTracking()
+                            .Where(m => m.Code == request.ModuleCode && m.DeletedAt == null)
+                            .Select(m => (Guid?)m.Id)
+                            .FirstOrDefaultAsync(cancellationToken);
 
                         await _notificationDispatcher.SendPushAndEmailAsync(
                             new NotificationDispatchRequest(

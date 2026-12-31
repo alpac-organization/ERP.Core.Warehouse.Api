@@ -62,7 +62,7 @@ public class GetInventoryOutputRequestsHandler(IUnitOfWork unitOfWork, IErrorMan
                 r.OutflowStatus,
                 r.RequestedByUserId,
                 RequestedByUserName = r.User.Fullname ?? string.Empty,
-                RequestedByUserEmail = r.User.Email,
+                RequestedByUserEmail = r.User.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault(),
                 RequestedByUserPictureUrl = r.User.PictureUrl,
                 WorkAreaName = r.WorkArea.WorkAreaName,
                 CostCenterName = r.CostCenter.CostCenterName,

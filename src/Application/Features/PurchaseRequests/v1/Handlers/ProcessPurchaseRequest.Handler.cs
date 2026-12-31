@@ -78,7 +78,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                     if (access.User != null)
                     {
                         entry.UserInformation.UserId = access.User.Id;
-                        entry.UserInformation.Email = access.User.Email;
+                        entry.UserInformation.Email = access.Profile.Email;
                         entry.UserInformation.Fullname = access.User.Fullname;
                         entry.UserInformation.UserStatus = access.User.UserStatus;
                     }
@@ -127,7 +127,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                     if (access.User != null)
                     {
                         entry.UserInformation.UserId = access.User.Id;
-                        entry.UserInformation.Email = access.User.Email;
+                        entry.UserInformation.Email = access.Profile.Email;
                         entry.UserInformation.Fullname = access.User.Fullname;
                         entry.UserInformation.UserStatus = access.User.UserStatus;
                     }
@@ -157,7 +157,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                     if (access.User != null)
                     {
                         entry.UserInformation.UserId = access.User.Id;
-                        entry.UserInformation.Email = access.User.Email;
+                        entry.UserInformation.Email = access.Profile.Email;
                         entry.UserInformation.Fullname = access.User.Fullname;
                         entry.UserInformation.UserStatus = access.User.UserStatus;
                     }
@@ -184,8 +184,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                         reviewerName,
                         purchaseRequest.RejectionComments);
 
-                    var moduleId = access.Profile?.UserModuleRole
-                        .FirstOrDefault(m => m.IsActive && m.ModuleCode == request.ModuleCode)?.ModuleId;
+                    var moduleId = await _unitOfWork.Modules.Entities
+                        .AsNoTracking()
+                        .Where(m => m.Code == request.ModuleCode && m.DeletedAt == null)
+                        .Select(m => (Guid?)m.Id)
+                        .FirstOrDefaultAsync(cancellationToken);
 
                     await _notificationDispatcher.SendPushAndEmailAsync(
                         new NotificationDispatchRequest(

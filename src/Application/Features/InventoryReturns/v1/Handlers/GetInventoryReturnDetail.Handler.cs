@@ -96,18 +96,24 @@ public class GetInventoryReturnDetailHandler(IUnitOfWork unitOfWork, IErrorManag
             WarehouseName = entity.InventoryOutputRequest.Warehouse?.Code,
             PurchaseOrderId = null,
             RequestedByUserName = entity.RequestedByUser.Fullname ?? string.Empty,
-            RequestedByUserEmail = entity.RequestedByUser.Email,
+            RequestedByUserEmail = entity.RequestedByUser.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault(),
             RequestedByUserPictureUrl = entity.RequestedByUser.PictureUrl,
             ApprovedByUserName = entity.ApprovedByUser?.Fullname,
-            ApprovedByUserEmail = entity.ApprovedByUser?.Email,
+            ApprovedByUserEmail = entity.ApprovedByUser != null
+                ? entity.ApprovedByUser.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault()
+                : null,
             ApprovedByUserPictureUrl = entity.ApprovedByUser?.PictureUrl,
             ApprovedAt = entity.ApprovedAt,
             ReceivedByUserName = entity.ReceivedByUser?.Fullname,
-            ReceivedByUserEmail = entity.ReceivedByUser?.Email,
+            ReceivedByUserEmail = entity.ReceivedByUser != null
+                ? entity.ReceivedByUser.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault()
+                : null,
             ReceivedByUserPictureUrl = entity.ReceivedByUser?.PictureUrl,
             ReceivedAt = entity.ReceivedAt,
             ResolvedByUserName = entity.ResolvedByUser?.Fullname,
-            ResolvedByUserEmail = entity.ResolvedByUser?.Email,
+            ResolvedByUserEmail = entity.ResolvedByUser != null
+                ? entity.ResolvedByUser.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault()
+                : null,
             ResolvedByUserPictureUrl = entity.ResolvedByUser?.PictureUrl,
             ResolvedAt = entity.ResolvedAt,
             CreatedAt = entity.CreatedAt,
