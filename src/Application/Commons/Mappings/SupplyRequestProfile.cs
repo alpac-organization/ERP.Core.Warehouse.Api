@@ -19,7 +19,8 @@ public class SupplyRequestsProfile : Profile
             .ForMember(dest => dest.SupplyRequestCode, opt => opt.MapFrom(src => src.Code))
             .ForMember(dest => dest.PoCode, opt => opt.MapFrom(_ => (string?)null))
             .ForMember(dest => dest.RequestedByUserName, opt => opt.MapFrom(src => src.User.Fullname))
-            .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src => src.User.Email))
+            .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src =>
+                src.User.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault()))
             .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl))
             .ForMember(dest => dest.WorkAreaName, opt => opt.MapFrom(src => src.WorkArea.WorkAreaName))
             .ForMember(dest => dest.CostCenterName, opt => opt.MapFrom(src => src.CostCenter != null ? src.CostCenter.CostCenterName : null))
@@ -34,7 +35,8 @@ public class SupplyRequestsProfile : Profile
             .ForMember(dest => dest.ReasonUse, opt => opt.MapFrom(src => src.ReasonUse))
             .ForMember(dest => dest.WorkAreaInformation, opt => opt.MapFrom(src => src.WorkArea))
             .ForMember(dest => dest.RequestedByUserName, opt => opt.MapFrom(src => src.User.Fullname))
-            .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src => src.User.Email))
+            .ForMember(dest => dest.RequestedByUserEmail, opt => opt.MapFrom(src =>
+                src.User.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault()))
             .ForMember(dest => dest.RequestedByUserPictureUrl, opt => opt.MapFrom(src => src.User.PictureUrl))
             .ForMember(dest => dest.CostCenterInformation, opt => opt.MapFrom(src => src.CostCenter))
             .ForMember(dest => dest.BranchInformation, opt => opt.MapFrom(src => src.Branch))

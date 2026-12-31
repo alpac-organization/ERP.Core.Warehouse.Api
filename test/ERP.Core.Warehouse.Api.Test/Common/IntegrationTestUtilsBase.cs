@@ -43,7 +43,6 @@ namespace ERP.Core.Warehouse.Api.Test.Common
                 UserName = $"user.{suffix}",
                 PasswordHash = "$hashpassword",
                 Fullname = fullname,
-                Email = $"testing.{suffix}@domain.com",
                 IdentificationNumber = $"001{suffix}A",
             });
 
@@ -73,6 +72,7 @@ namespace ERP.Core.Warehouse.Api.Test.Common
                 UserId = newUserId,
                 BranchId = branch.Id,
                 IsActive = true,
+                Email = $"testing.{suffix}@domain.com",
                 CompanyId = company.Id,
                 CostCenterId = finalCostCenterId
             });
@@ -165,7 +165,6 @@ namespace ERP.Core.Warehouse.Api.Test.Common
                 UserProfileId = profile!.Id,
                 RoleId = role!.Id,
                 ModuleId = module!.Id,
-                ModuleCode = moduleCode,
                 IsActive = true
             });
 

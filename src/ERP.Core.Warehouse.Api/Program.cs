@@ -4,7 +4,6 @@ using ERP.Core.Warehouse.Api.Application;
 using System.Text.Json.Serialization;
 using ERP.Core.Infrastructure.Middlewares;
 using ERP.Core.Warehouse.Api.Infrastructure;
-using ERP.Core.Warehouse.Api.Middlewares;
 using ERP.Core.Notification.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);

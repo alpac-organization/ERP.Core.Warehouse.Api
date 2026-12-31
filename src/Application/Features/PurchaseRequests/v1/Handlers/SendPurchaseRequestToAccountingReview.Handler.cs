@@ -124,8 +124,11 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
                 try
                 {
                     var code = purchaseRequest.Code ?? "-";
-                    var moduleId = access.Profile?.UserModuleRole
-                        .FirstOrDefault(m => m.IsActive && m.ModuleCode == request.ModuleCode)?.ModuleId;
+                    var moduleId = await _unitOfWork.Modules.Entities
+                        .AsNoTracking()
+                        .Where(m => m.Code == request.ModuleCode && m.DeletedAt == null)
+                        .Select(m => (Guid?)m.Id)
+                        .FirstOrDefaultAsync(cancellationToken);
                     await _notificationDispatcher.SendPushAndEmailAsync(
                         new NotificationDispatchRequest(
                             RecipientUserId: purchaseRequest.RegisteredByUserId,

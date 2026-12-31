@@ -129,7 +129,7 @@ public class GetInventoryOutputRequestDetailHandler(
             OutflowStatus = entity.OutflowStatus,
             RequestedByUserId = entity.RequestedByUserId,
             RequestedByUserName = entity.User?.Fullname ?? string.Empty,
-            RequestedByUserEmail = entity.User?.Email,
+            RequestedByUserEmail = entity.User?.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault(),
             RequestedByUserPictureUrl = entity.User?.PictureUrl,
             WorkAreaName = entity.WorkArea?.WorkAreaName,
             CostCenterName = entity.CostCenter?.CostCenterName,

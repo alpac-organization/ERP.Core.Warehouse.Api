@@ -152,7 +152,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.PurchaseRequests.v1.Handle
             if (user != null)
             {
                 entry.UserInformation.UserId = user.Id;
-                entry.UserInformation.Email = user.Email;
+                entry.UserInformation.Email = user.Profiles.FirstOrDefault(p => p.IsActive && p.DeletedAt == null)?.Email;
                 entry.UserInformation.Fullname = user.Fullname;
                 entry.UserInformation.PictureUrl = null;
                 entry.UserInformation.UserStatus = user.UserStatus;

@@ -54,7 +54,7 @@ namespace ERP.Core.Warehouse.Api.Application.Helpers.Purchasing.Services
             if (user is not null)
             {
                 entry.UserInformation.UserId = user.Id;
-                entry.UserInformation.Email = user.Email;
+                entry.UserInformation.Email = user.Profiles.FirstOrDefault(p => p.IsActive && p.DeletedAt == null)?.Email;
                 entry.UserInformation.Fullname = user.Fullname;
                 entry.UserInformation.UserStatus = user.UserStatus;
             }

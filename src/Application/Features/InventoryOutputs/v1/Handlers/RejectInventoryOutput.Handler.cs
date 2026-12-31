@@ -98,14 +98,14 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
             var distinctIds = userIds.Distinct().ToList();
             if (distinctIds.Count == 0) return [];
 
-            var users = await _unitOfWork.Users.Entities
-                .Where(u => distinctIds.Contains(u.Id))
+            var emails = await _unitOfWork.Profiles.Entities
+                .AsNoTracking()
+                .Where(p => distinctIds.Contains(p.UserId) && p.IsActive && p.DeletedAt == null && p.Email != null)
+                .Select(p => p.Email!)
+                .Distinct()
                 .ToListAsync(ct);
 
-            return [.. users
-                .Where(u => !string.IsNullOrWhiteSpace(u.Email))
-                .Select(u => u.Email!)
-                .Distinct()];
+            return [.. emails.Where(e => !string.IsNullOrWhiteSpace(e))];
         }
 
         private async Task SendRejectionNotificationAsync(

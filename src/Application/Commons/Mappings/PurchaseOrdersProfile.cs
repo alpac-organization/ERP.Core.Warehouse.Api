@@ -33,7 +33,10 @@ namespace ERP.Core.Warehouse.Api.Application.Commons.Mappings
                 .ForMember(dest => dest.SentByUserInformation, opt => opt.MapFrom(src => new UserInformation
                 {
                     UserId = src.SentByUser.Id,
-                    Email = src.SentByUser.Email,
+                    Email = src.SentByUser.Profiles
+                        .Where(profile => profile.CompanyId == profileCompanyId && profile.DeletedAt == null)
+                        .Select(profile => profile.Email)
+                        .FirstOrDefault(),
                     Fullname = src.SentByUser.Fullname,
                     PictureUrl = src.SentByUser.PictureUrl,
                     UserStatus = src.SentByUser.UserStatus,
