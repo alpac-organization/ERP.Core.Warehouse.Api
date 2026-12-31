@@ -19,7 +19,7 @@ namespace ERP.Core.Warehouse.Api.Controllers.OperationalOrders
     [Route("api/v1/")]
     public class OperationalOrdersController(IMediator _mediator) : ApiControllerBase
     {
-        [Tags("Solicitudes de compras")] 
+        #region Get PO
         [HttpGet("companies/{company_id}/modules/{module_code}/operational-orders")]
         [ProducesResponseType(typeof(OperationalOrderListResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -54,8 +54,36 @@ namespace ERP.Core.Warehouse.Api.Controllers.OperationalOrders
                 UserId         = Guid.Parse(userIdStr ?? ""),
             });
         }
+        #endregion Get PO
 
-        [Tags("Solicitudes de compras")] 
+        #region Get PO To Assing
+        [HttpGet("companies/{company_id}/modules/{module_code}/operational-orders/available-for-assignment")]
+        [ProducesResponseType(typeof(PagedResponse<AvailableAssignmentOperationalOrderDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status500InternalServerError)]
+        public async Task<PagedResponse<AvailableAssignmentOperationalOrderDto>> GetAvailableOperationalOrdersForAssignmentAsync(
+            [FromRoute] Guid company_id,
+            [FromRoute] string module_code,
+            [FromQuery] string? code = null,
+            [FromQuery] int page_number = 1,
+            [FromQuery] int page_size = 10
+        )
+        {
+            var userIdStr = HttpContext.Items["UserId"] as string;
+
+            return await _mediator.Send(new GetAvailableOperationalOrdersForAssignmentQuery
+            {
+                CompanyId = company_id,
+                ModuleCode = module_code,
+                PoCode = code,
+                PageNumber = page_number,
+                PageSize = page_size,
+                UserId = Guid.Parse(userIdStr ?? ""),
+            });
+        }
+        #endregion Get PO To Assing
+
+        #region Get PO detail
         [HttpGet("companies/{company_id}/modules/{module_code}/operational-orders/{operational_order_id}/details")]
         [ProducesResponseType(typeof(OperationalOrderDetailsDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -72,8 +100,9 @@ namespace ERP.Core.Warehouse.Api.Controllers.OperationalOrders
                 OperationalOrderId = operational_order_id
             });
         }
-
-        [Tags("Solicitudes de compras")] 
+        #endregion Get PO detail
+        
+        #region Patch PO
         [HttpPatch("companies/{company_id}/modules/{module_code}/operational-orders/{operational_order_id}/information")]
         [ProducesResponseType(typeof(OkResult), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -91,5 +120,6 @@ namespace ERP.Core.Warehouse.Api.Controllers.OperationalOrders
 
             return Ok();
         }
+        #endregion Patch PO
     }
 }
