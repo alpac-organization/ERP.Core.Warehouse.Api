@@ -80,7 +80,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryReports.v1.Handle
             var users = await _unitOfWork.Users.Entities
                 .AsNoTracking()
                 .Where(u => userIds.Contains(u.Id))
-                .Select(u => new { u.Id, Name = u.Fullname ?? u.UserName ?? u.Email })
+                .Select(u => new { u.Id, Name = u.Fullname ?? u.UserName })
                 .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
 
             string? GetUserName(Guid? id) =>

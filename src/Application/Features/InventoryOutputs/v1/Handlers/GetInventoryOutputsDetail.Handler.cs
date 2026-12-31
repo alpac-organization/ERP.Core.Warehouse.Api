@@ -144,10 +144,14 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                 UnitMeasureName = distinctUnitNames.Count == 1 ? distinctUnitNames[0] : null,
                 UnitMeasureSymbol = distinctUnitSymbols.Count == 1 ? distinctUnitSymbols[0] : null,
                 RequestedByUserName = r.RequestedByUser?.Fullname ?? string.Empty,
-                RequestedByUserEmail = r.RequestedByUser?.Email,
+                RequestedByUserEmail = r.RequestedByUser != null
+                    ? r.RequestedByUser.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault()
+                    : null,
                 RequestedByUserPictureUrl = r.RequestedByUser?.PictureUrl,
                 ApprovedByUserName = r.ApprovedByUser?.Fullname,
-                ApprovedByUserEmail = r.ApprovedByUser?.Email,
+                ApprovedByUserEmail = r.ApprovedByUser != null
+                    ? r.ApprovedByUser.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault()
+                    : null,
                 ApprovedByUserPictureUrl = r.ApprovedByUser?.PictureUrl,
                 ApprovedAt = r.ApprovedAt,
                 CreatedAt = r.CreatedAt
@@ -194,14 +198,15 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
         {
             var dispatchUser = await _unitOfWork.Users.Entities
                 .AsNoTracking()
+                .Include(u => u.Profiles.Where(p => p.IsActive && p.DeletedAt == null))
                 .FirstOrDefaultAsync(u => u.Id == output.DispatchedByUserId.Value, ct);
 
             detail.DispatchedByUserName = dispatchUser?.Fullname;
-            detail.DispatchedByUserEmail = dispatchUser?.Email;
+            detail.DispatchedByUserEmail = dispatchUser?.Profiles.FirstOrDefault()?.Email;
             detail.DispatchedByUserPictureUrl = dispatchUser?.PictureUrl;
         }
 
-        detail.RequestedByUserEmail = outputReq?.User?.Email;
+        detail.RequestedByUserEmail = outputReq?.User?.Profiles.Where(p => p.IsActive && p.DeletedAt == null).Select(p => p.Email).FirstOrDefault();
         detail.RequestedByUserPictureUrl = outputReq?.User?.PictureUrl;
         detail.ApprovedAt = outputReq?.ApprovedAt ?? output.CreatedAt;
 
@@ -210,6 +215,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
             var approvedBy = outputReq.ApprovedByUserChiefId.HasValue
                 ? await _unitOfWork.Users.Entities
                     .AsNoTracking()
+                    .Include(u => u.Profiles.Where(p => p.IsActive && p.DeletedAt == null))
                     .FirstOrDefaultAsync(u => u.Id == outputReq.ApprovedByUserChiefId.Value, ct)
                 : null;
 
@@ -219,7 +225,7 @@ public class GetInventoryOutputsDetailHandler(IUnitOfWork unitOfWork, IErrorMana
                     .FirstOrDefaultAsync(u => u.Id == outputReq.AnnulledByUserChiefId.Value, ct)
                 : null;
 
-            detail.ApprovedByUserEmail = approvedBy?.Email;
+            detail.ApprovedByUserEmail = approvedBy?.Profiles.FirstOrDefault()?.Email;
             detail.ApprovedByUserPictureUrl = approvedBy?.PictureUrl;
 
             var firstEquipment = activeRequestItems.Select(i => i.Equipment).FirstOrDefault(e => e != null);

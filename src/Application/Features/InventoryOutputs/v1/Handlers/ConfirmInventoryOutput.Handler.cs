@@ -90,7 +90,7 @@ namespace ERP.Core.Warehouse.Api.Application.Features.InventoryOutputs.v1.Handle
                     lowStockItems.Add(lowStock.Value);
             }
 
-            await SendLowStockNotificationAsync(lowStockItems, output!.Code, access.User.Email, ct);
+            await SendLowStockNotificationAsync(lowStockItems, output!.Code, access.Profile.Email, ct);
 
             output.Status = InventoryOutputsStatus.Dispatched;
             output.DispatchedAt = now;
